@@ -3,306 +3,2520 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Suyash Patil - Interactive Portfolio</title>
-    <link rel="stylesheet" href="style.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <title>Suyash Patil - 3D Dynamic Interactive Portfolio</title>
+
+    <!-- Google Fonts: Inter & Fredoka (for playful trading-card headers) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js for Dynamic Skills Radar Chart -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS for reading ./portfolio.xlsx from GitHub Repo -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+    <style>
+        /* =========================================================
+           Design Tokens & Theme Variables
+           ========================================================= */
+        :root {
+            --bg-dark-1: #12161c;
+            --bg-dark-2: #1a232b;
+            --bg-dark-3: #132229;
+            --surface-glass: rgba(20, 27, 34, 0.94);
+            --text-light: #f3f5f7;
+            --text-muted: #9aa7b4;
+            --primary: #32b8c6;
+            --primary-rgb: 50, 184, 198;
+            --accent-gold: #f4c553;
+            --card-cream: #f7efe0;
+            --card-ink: #222325;
+            --card-teal: #387283;
+            --border-subtle: rgba(255, 255, 255, 0.12);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: var(--bg-dark-1);
+            color: var(--text-light);
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .font-card-heading {
+            font-family: 'Fredoka', 'Inter', sans-serif;
+        }
+
+        /* =========================================================
+           Ambient Background Particles & Shapes
+           ========================================================= */
+        .particles-container,
+        .floating-shapes {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+
+        .particle {
+            position: absolute;
+            width: 3px;
+            height: 3px;
+            background: var(--primary);
+            border-radius: 50%;
+            opacity: 0.4;
+            animation: particleFloat 8s infinite ease-in-out;
+        }
+
+        @keyframes particleFloat {
+            0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.3; }
+            50% { transform: translate3d(12px, -20px, 0); opacity: 0.8; }
+        }
+
+        .shape {
+            position: absolute;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(var(--primary-rgb), 0.2), transparent 70%);
+            animation: floatShape 16s infinite ease-in-out;
+        }
+        .shape-1 { width: 170px; height: 170px; top: 10%; left: 6%; animation-delay: -2s; }
+        .shape-2 { width: 220px; height: 220px; top: 55%; right: 8%; animation-delay: -5s; }
+        .shape-3 { width: 140px; height: 140px; bottom: 12%; left: 16%; animation-delay: -9s; }
+
+        @keyframes floatShape {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-24px) scale(1.06); }
+        }
+
+        /* =========================================================
+           3D Ambient Floating Cubes & Depth Stage
+           ========================================================= */
+        .scene-3d-bg {
+            position: fixed;
+            inset: 0;
+            perspective: 1100px;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+            transition: transform 0.25s ease-out;
+        }
+
+        .cube-wrapper {
+            position: absolute;
+            transform-style: preserve-3d;
+            animation: floatCube 14s ease-in-out infinite;
+        }
+
+        .cube-wrapper.cube-1 { top: 14%; left: 10%; width: 52px; height: 52px; animation-delay: 0s; }
+        .cube-wrapper.cube-2 { top: 68%; right: 10%; width: 64px; height: 64px; animation-delay: -4s; }
+        .cube-wrapper.cube-3 { bottom: 16%; left: 14%; width: 40px; height: 40px; animation-delay: -8s; }
+        .cube-wrapper.cube-4 { top: 20%; right: 14%; width: 44px; height: 44px; animation-delay: -2s; }
+
+        .cube-3d {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+            animation: spinCube 22s linear infinite;
+        }
+
+        .cube-wrapper.cube-2 .cube-3d { animation-duration: 28s; animation-direction: reverse; }
+        .cube-wrapper.cube-3 .cube-3d { animation-duration: 18s; }
+
+        .cube-face {
+            position: absolute;
+            inset: 0;
+            border: 1.5px solid rgba(50, 184, 198, 0.35);
+            background: linear-gradient(135deg, rgba(50, 184, 198, 0.14), rgba(244, 197, 83, 0.08));
+            backdrop-filter: blur(2px);
+            border-radius: 6px;
+            box-shadow: inset 0 0 12px rgba(50, 184, 198, 0.15);
+        }
+
+        .cube-wrapper.cube-1 .cube-face { --z: 26px; }
+        .cube-wrapper.cube-2 .cube-face { --z: 32px; border-color: rgba(244, 197, 83, 0.32); }
+        .cube-wrapper.cube-3 .cube-face { --z: 20px; }
+        .cube-wrapper.cube-4 .cube-face { --z: 22px; border-color: rgba(244, 197, 83, 0.3); }
+
+        .cube-face.front  { transform: translateZ(var(--z)); }
+        .cube-face.back   { transform: rotateY(180deg) translateZ(var(--z)); }
+        .cube-face.right  { transform: rotateY(90deg) translateZ(var(--z)); }
+        .cube-face.left   { transform: rotateY(-90deg) translateZ(var(--z)); }
+        .cube-face.top    { transform: rotateX(90deg) translateZ(var(--z)); }
+        .cube-face.bottom { transform: rotateX(-90deg) translateZ(var(--z)); }
+
+        @keyframes spinCube {
+            0%   { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+            100% { transform: rotateX(360deg) rotateY(360deg) rotateZ(180deg); }
+        }
+
+        @keyframes floatCube {
+            0%, 100% { transform: translateY(0px); }
+            50%      { transform: translateY(-22px); }
+        }
+
+        .mouse-trail {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* =========================================================
+           Main Stage & 3D Flip Card
+           ========================================================= */
+        .main-container {
+            position: relative;
+            z-index: 2;
+            min-height: 100vh;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px 14px 36px;
+            background: linear-gradient(135deg, var(--bg-dark-1), var(--bg-dark-2), var(--bg-dark-3));
+            background-size: 300% 300%;
+            animation: gradientShift 12s ease infinite;
+        }
+
+        @keyframes gradientShift {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+
+        /* 3D Flip Container */
+        .card-container {
+            perspective: 1600px;
+            width: min(94vw, 520px);
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.18s ease-out;
+            will-change: transform;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            transform-style: preserve-3d;
+            transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .card-container.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-face {
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            border-radius: 24px;
+            transform-style: preserve-3d;
+            box-shadow:
+                0 6px 0 #c9b99c,
+                0 12px 0 rgba(18, 22, 28, 0.75),
+                0 32px 65px rgba(0, 0, 0, 0.65);
+        }
+
+        /* Front Cover */
+        .card-front {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            background: linear-gradient(145deg, #1d2d37, #141c24 55%, #2b2418);
+            border: 3px solid rgba(244, 197, 83, 0.55);
+            box-shadow:
+                0 6px 0 #1e2831,
+                0 12px 0 rgba(10, 14, 18, 0.85),
+                0 32px 65px rgba(0, 0, 0, 0.65);
+            z-index: 2;
+        }
+
+        .card-front > div {
+            transform: translateZ(34px);
+            transform-style: preserve-3d;
+        }
+
+        .pulse-indicator {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: var(--primary);
+            box-shadow: 0 0 0 0 rgba(var(--primary-rgb), 0.7);
+            animation: pulseRing 2s infinite;
+        }
+
+        @keyframes pulseRing {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(var(--primary-rgb), 0.7); }
+            70% { transform: scale(1.1); box-shadow: 0 0 0 14px rgba(var(--primary-rgb), 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(var(--primary-rgb), 0); }
+        }
+
+        /* Back Face (Dynamic Trading Card UI) */
+        .card-back {
+            position: relative;
+            transform: rotateY(180deg);
+            background: linear-gradient(160deg, #fbf4e6 0%, var(--card-cream) 65%, #e9dec8 100%);
+            padding: 12px;
+            color: var(--card-ink);
+        }
+
+        /* Dynamic Holographic Foil & Specular Glare Overlay */
+        .card-glare {
+            position: absolute;
+            inset: 0;
+            border-radius: 24px;
+            pointer-events: none;
+            z-index: 30;
+            opacity: var(--glare-opacity, 0);
+            transition: opacity 0.25s ease;
+            mix-blend-mode: overlay;
+            background:
+                radial-gradient(
+                    circle at var(--glare-x, 50%) var(--glare-y, 50%),
+                    rgba(255, 255, 255, 0.75) 0%,
+                    rgba(50, 184, 198, 0.28) 26%,
+                    rgba(244, 197, 83, 0.22) 48%,
+                    transparent 72%
+                );
+        }
+
+        /* Inner Golden Frame */
+        .trading-card-frame {
+            background: linear-gradient(145deg, #fad168 0%, var(--accent-gold) 55%, #dfa938 100%);
+            border: 3.5px solid var(--card-ink);
+            border-radius: 18px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+            transform-style: preserve-3d;
+            box-shadow:
+                inset 0 2px 0 rgba(255, 255, 255, 0.55),
+                inset 0 -3px 0 rgba(120, 82, 12, 0.35);
+        }
+
+        /* 3D Floating Banner */
+        .card-banner-3d {
+            transform: translateZ(24px);
+            box-shadow:
+                0 5px 0 #1f3f49,
+                0 9px 16px rgba(0, 0, 0, 0.28),
+                inset 0 2px 0 rgba(255, 255, 255, 0.22);
+            transition: transform 0.22s ease, box-shadow 0.22s ease;
+        }
+
+        /* Interactive Card Tiles (3D Extruded & Layered) */
+        .card-tile {
+            background: linear-gradient(180deg, #fffaf0 0%, var(--card-cream) 100%);
+            border: 3px solid var(--card-ink);
+            border-radius: 14px;
+            text-align: left;
+            cursor: pointer;
+            position: relative;
+            transform: translateZ(16px);
+            transform-style: preserve-3d;
+            box-shadow:
+                0 4px 0 #c9b99c,
+                0 7px 14px rgba(0, 0, 0, 0.16),
+                inset 0 2px 0 rgba(255, 255, 255, 0.8);
+            transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                        box-shadow 0.22s ease,
+                        border-color 0.22s ease;
+        }
+
+        .card-tile:hover {
+            transform: translateZ(30px) translateY(-3px);
+            border-color: var(--card-teal);
+            box-shadow:
+                0 7px 0 #2b5966,
+                0 16px 26px rgba(0, 0, 0, 0.28),
+                0 0 0 3px rgba(var(--primary-rgb), 0.35);
+        }
+
+        .card-tile:active {
+            transform: translateZ(12px) translateY(1px);
+            box-shadow: 0 2px 0 #2b5966;
+        }
+
+        .tile-hint {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 22px;
+            height: 22px;
+            border-radius: 999px;
+            background: rgba(56, 114, 131, 0.12);
+            color: var(--card-teal);
+            font-size: 12px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+        }
+
+        .card-tile:hover .tile-hint {
+            background: var(--card-teal);
+            color: #fff;
+            transform: scale(1.1);
+        }
+
+        .avatar-tile {
+            background: linear-gradient(180deg, #fae29c 0%, #f1c662 100%);
+        }
+
+        .icon-3d {
+            filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.2));
+            transition: transform 0.22s ease;
+        }
+
+        .card-tile:hover .icon-3d {
+            transform: translateZ(14px) scale(1.08);
+        }
+
+        /* =========================================================
+           Base Modals (Overlay & Container)
+           ========================================================= */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            background: rgba(8, 12, 18, 0.8);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .modal-container {
+            width: 100%;
+            max-width: 820px;
+            max-height: 88vh;
+            background: var(--surface-glass);
+            border: 1px solid var(--border-subtle);
+            border-radius: 20px;
+            box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            color: var(--text-light);
+            animation: modalPopIn 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        @keyframes modalPopIn {
+            from { opacity: 0; transform: translateY(14px) scale(0.97); }
+            to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* =========================================================
+           3D Visualization Showcase Ribbon
+           (Cursor Horizontal Scroll + Compact by Default + Big on Hover/Click)
+           ========================================================= */
+        .modal-3d-window {
+            max-width: 1120px;
+            background: radial-gradient(circle at top, rgba(31, 49, 62, 0.96), rgba(13, 18, 24, 0.98));
+            border: 1.5px solid rgba(var(--primary-rgb), 0.32);
+        }
+
+        .gallery-3d-viewport {
+            position: relative;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .gallery-scroll-edge {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 68px;
+            z-index: 40;
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+            font-weight: 700;
+            color: rgba(103, 232, 249, 0.9);
+            opacity: 0;
+            transition: opacity 0.25s ease;
+        }
+
+        .gallery-scroll-edge.edge-left {
+            left: 0;
+            background: linear-gradient(90deg, rgba(13, 18, 24, 0.92), transparent);
+        }
+
+        .gallery-scroll-edge.edge-right {
+            right: 0;
+            background: linear-gradient(270deg, rgba(13, 18, 24, 0.92), transparent);
+        }
+
+        .gallery-scroll-edge.active {
+            opacity: 1;
+        }
+
+        .gallery-3d-track {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 20px;
+            overflow-x: auto;
+            overflow-y: hidden;
+            padding: 36px 64px 44px;
+            min-height: 460px;
+            perspective: 1400px;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(50, 184, 198, 0.45) rgba(255, 255, 255, 0.05);
+        }
+
+        .gallery-3d-track::-webkit-scrollbar {
+            height: 7px;
+        }
+        .gallery-3d-track::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 999px;
+        }
+        .gallery-3d-track::-webkit-scrollbar-thumb {
+            background: rgba(50, 184, 198, 0.45);
+            border-radius: 999px;
+        }
+
+        /* Compact / Small by Default (Clean Minimal Preview) */
+        .card-3d-item {
+            position: relative;
+            flex: 0 0 220px;
+            height: 225px;
+            border-radius: 20px;
+            background: linear-gradient(155deg, rgba(28, 40, 52, 0.92), rgba(16, 23, 31, 0.98));
+            border: 1.5px solid rgba(var(--primary-rgb), 0.28);
+            box-shadow:
+                0 6px 0 rgba(9, 14, 19, 0.8),
+                0 16px 30px rgba(0, 0, 0, 0.45),
+                inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow: hidden;
+            cursor: pointer;
+            opacity: 0.82;
+            transform: perspective(1000px) translateY(0px) rotateX(0deg) rotateY(0deg);
+            transform-style: preserve-3d;
+            transition:
+                flex-basis 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                height 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                padding 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.35s ease,
+                filter 0.35s ease,
+                box-shadow 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.35s ease;
+            will-change: flex-basis, height, transform, opacity;
+        }
+
+        .card-3d-item.is-tilting {
+            transition:
+                flex-basis 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                height 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                padding 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.12s ease-out,
+                opacity 0.35s ease,
+                filter 0.35s ease,
+                box-shadow 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.35s ease;
+        }
+
+        .card-3d-item:first-child {
+            margin-left: auto;
+        }
+
+        .card-3d-item:last-child {
+            margin-right: auto;
+        }
+
+        /* Smoothly hidden detail content until hover or click */
+        .card-reveal-content {
+            max-height: 0;
+            opacity: 0;
+            overflow: hidden;
+            transform: translateY(10px);
+            pointer-events: none;
+            transition:
+                max-height 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.36s ease 0.06s,
+                transform 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.04s,
+                margin-top 0.4s ease;
+        }
+
+        .card-compact-footer {
+            margin-top: auto;
+            padding-top: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            opacity: 1;
+            max-height: 44px;
+            transition:
+                opacity 0.25s ease,
+                max-height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+                padding-top 0.32s ease;
+        }
+
+        .card-compact-pill {
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: rgba(103, 232, 249, 0.9);
+            background: rgba(50, 184, 198, 0.12);
+            border: 1px solid rgba(50, 184, 198, 0.3);
+            padding: 3px 9px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        /* Dim non-active siblings gently when hovering or when a card is pinned */
+        .gallery-3d-track:hover .card-3d-item:not(:hover):not(.is-expanded),
+        .gallery-3d-track.has-expanded .card-3d-item:not(.is-expanded):not(:hover) {
+            opacity: 0.48;
+            filter: brightness(0.78) saturate(0.85);
+        }
+
+        /* Expand Big on Hover or Click */
+        .card-3d-item:hover,
+        .card-3d-item.is-expanded {
+            flex: 0 0 min(82vw, 395px);
+            height: 415px;
+            padding: 22px;
+            opacity: 1;
+            filter: none;
+            z-index: 30;
+            border-color: rgba(244, 197, 83, 0.88);
+            box-shadow:
+                0 14px 0 rgba(9, 14, 19, 0.92),
+                0 32px 62px rgba(0, 0, 0, 0.78),
+                0 0 38px rgba(var(--primary-rgb), 0.38),
+                inset 0 1px 0 rgba(255, 255, 255, 0.24);
+        }
+
+        .card-3d-item:hover .card-reveal-content,
+        .card-3d-item.is-expanded .card-reveal-content {
+            max-height: 310px;
+            opacity: 1;
+            transform: translateY(0);
+            pointer-events: auto;
+            margin-top: 12px;
+        }
+
+        .card-3d-item:hover .card-compact-footer,
+        .card-3d-item.is-expanded .card-compact-footer {
+            opacity: 0;
+            max-height: 0;
+            padding-top: 0;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .card-3d-slide-glare {
+            position: absolute;
+            inset: 0;
+            border-radius: 20px;
+            pointer-events: none;
+            z-index: 10;
+            opacity: var(--slide-glare-opacity, 0);
+            transition: opacity 0.25s ease;
+            background: radial-gradient(
+                circle at var(--slide-glare-x, 50%) var(--slide-glare-y, 50%),
+                rgba(255, 255, 255, 0.22) 0%,
+                rgba(50, 184, 198, 0.14) 32%,
+                transparent 68%
+            );
+        }
+
+        .slide-scroll-area {
+            overflow-y: auto;
+            max-height: 215px;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(50, 184, 198, 0.35) transparent;
+        }
+
+        /* Editor Tabs (Admin Mode Only) */
+        .editor-tab {
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-muted);
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+        }
+
+        .editor-tab:hover {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .editor-tab.active-tab {
+            color: #0f172a;
+            background: linear-gradient(135deg, var(--accent-gold), var(--primary));
+            border-color: transparent;
+        }
+
+        /* Toast Notification */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: rgba(17, 25, 34, 0.96);
+            color: #fff;
+            border: 1px solid rgba(var(--primary-rgb), 0.5);
+            padding: 10px 20px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 600;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+            z-index: 250;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.28s ease, transform 0.28s ease;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
 </head>
 <body>
-    <!-- Loading Spinner -->
-    <div id="loadingSpinner" class="loading-spinner">
-        <div class="spinner"></div>
-        <p>Loading Portfolio...</p>
-    </div>
-
-    <!-- Particles Background -->
+    <!-- Ambient Background Effects -->
     <div id="particlesContainer" class="particles-container"></div>
-
-    <!-- Floating Shapes -->
     <div class="floating-shapes">
         <div class="shape shape-1"></div>
         <div class="shape shape-2"></div>
         <div class="shape shape-3"></div>
-        <div class="shape shape-4"></div>
     </div>
 
-    <!-- Mouse Trail -->
+    <!-- 3D Floating Glass Cubes -->
+    <div id="scene3dBg" class="scene-3d-bg" aria-hidden="true">
+        <div class="cube-wrapper cube-1">
+            <div class="cube-3d">
+                <div class="cube-face front"></div>
+                <div class="cube-face back"></div>
+                <div class="cube-face right"></div>
+                <div class="cube-face left"></div>
+                <div class="cube-face top"></div>
+                <div class="cube-face bottom"></div>
+            </div>
+        </div>
+        <div class="cube-wrapper cube-2">
+            <div class="cube-3d">
+                <div class="cube-face front"></div>
+                <div class="cube-face back"></div>
+                <div class="cube-face right"></div>
+                <div class="cube-face left"></div>
+                <div class="cube-face top"></div>
+                <div class="cube-face bottom"></div>
+            </div>
+        </div>
+        <div class="cube-wrapper cube-3">
+            <div class="cube-3d">
+                <div class="cube-face front"></div>
+                <div class="cube-face back"></div>
+                <div class="cube-face right"></div>
+                <div class="cube-face left"></div>
+                <div class="cube-face top"></div>
+                <div class="cube-face bottom"></div>
+            </div>
+        </div>
+        <div class="cube-wrapper cube-4">
+            <div class="cube-3d">
+                <div class="cube-face front"></div>
+                <div class="cube-face back"></div>
+                <div class="cube-face right"></div>
+                <div class="cube-face left"></div>
+                <div class="cube-face top"></div>
+                <div class="cube-face bottom"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Subtle Mouse Trail -->
     <canvas id="mouseTrail" class="mouse-trail"></canvas>
 
-    <!-- Main Container -->
-    <div class="main-container">
-        <!-- Card Container -->
+    <!-- Main Stage -->
+    <main class="main-container">
+        <!-- Hidden Admin Toolbar (Only visible when ?admin=true is in URL) -->
+        <div id="adminToolbar" class="hidden w-full max-w-[540px] mb-5 flex flex-wrap items-center justify-center gap-2 z-10">
+            <span class="w-full text-center text-[11px] font-semibold text-amber-300/90 mb-1">
+                🛠️ Owner Admin Mode — Edit &amp; export <code>portfolio.xlsx</code> for your GitHub repo
+            </span>
+            <button
+                type="button"
+                onclick="openEditorModal('profile')"
+                class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-amber-300 to-teal-300 text-slate-950 shadow-lg hover:brightness-110 transition cursor-pointer"
+            >
+                ✏️ Edit Data
+            </button>
+
+            <label class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/10 text-slate-100 border border-white/15 hover:bg-white/20 transition cursor-pointer">
+                📷 Preview Photo
+                <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event)">
+            </label>
+
+            <button
+                type="button"
+                onclick="exportToExcel()"
+                class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/10 text-teal-200 border border-teal-400/30 hover:bg-teal-400/20 transition cursor-pointer"
+            >
+                📥 Download portfolio.xlsx
+            </button>
+
+            <label class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/10 text-amber-200 border border-amber-400/30 hover:bg-amber-400/20 transition cursor-pointer">
+                📤 Test Excel
+                <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importFromExcel(event)">
+            </label>
+        </div>
+
+        <!-- 3D Flip Trading Card -->
         <div class="card-container" id="cardContainer">
-            <!-- Card Front -->
-            <div class="card-face card-front">
-                <div class="card-content">
-                    <h1 class="reveal-title">Click to Reveal Bio</h1>
-                    <div class="pulse-indicator"></div>
-                </div>
-            </div>
-
-            <!-- Card Back -->
-            <div class="card-face card-back">
-                <div class="portfolio-image-container">
-                    <img src="https://raw.githubusercontent.com/IAMBOTSB/Portfolio/main/photo_2025-04-12_15-53-10.jpg" 
-                         alt="Suyash Patil Portfolio" class="portfolio-image" id="portfolioImage">
-                    
-                    <!-- Hotspots -->
-                    <div class="hotspot hotspot-from" data-section="from" style="top: 157px;left: 304px;width: 245px;height: 177px;border-radius: 15px;"></div>
-                    <div class="hotspot hotspot-experience" data-section="experience" style="top: 166px;left: 49px;width: 235px;height: 443px;border-radius: 10px;"></div>
-                    <div class="hotspot hotspot-skills" data-section="skills" style="top: 354px;left: 304px;width: 245px;height: 259px;border-radius: 17px;"></div>
-                    <div class="hotspot hotspot-achievements" data-section="achievements" style="top: 634px;left: 43px;width: 506px;height: 91px;border-radius: 17px;"></div>
-                    <div class="hotspot hotspot-certifications" data-section="certifications" style="top: 746px;left: 43px;width: 506px;height: 91px;border-radius: 17px;"></div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Branch Popup -->
-        <div id="branchPopup" class="branch-popup hidden">
-            <div class="popup-content">
-                <button class="popup-close" onclick="closeBranchPopup()">×</button>
-                <h3 id="popupTitle"></h3>
-                <div id="popupContent"></div>
-                <button class="btn btn--primary view-details-btn" onclick="openDetailModal()">
-                    View Details
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Detail Modal -->
-    <div id="detailModal" class="modal-overlay hidden">
-        <div class="modal-container">
-            <div class="modal-header">
-                <h2 id="modalTitle"></h2>
-                <button class="modal-close" onclick="closeDetailModal()">×</button>
-            </div>
-            <div class="modal-content" id="modalContent">
-                <!-- Dynamic content will be inserted here -->
-            </div>
-        </div>
-    </div>
-
-    <!-- Interview Modal -->
-    <div id="interviewModal" class="modal-overlay hidden">
-        <div class="modal-container">
-            <div class="modal-header">
-                <h2>AI Interview Questions</h2>
-                <button class="modal-close" onclick="closeInterviewModal()">×</button>
-            </div>
-            <div class="modal-content">
-                <div class="interview-role-info">
-                    <h3 id="interviewRoleTitle"></h3>
-                    <p id="interviewRolePeriod"></p>
-                </div>
-                <div class="interview-questions" id="interviewQuestions">
-                    <div class="loading-questions">
-                        <div class="spinner-small"></div>
-                        <p>Generating interview questions...</p>
+            <div class="card-inner">
+                <!-- Card Front Cover -->
+                <div class="card-face card-front" onclick="flipCard()">
+                    <div class="text-center px-8 py-12 flex flex-col items-center">
+                        <span class="px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-widest bg-amber-400/15 text-amber-300 border border-amber-300/30 mb-5">
+                            Interactive 3D Portfolio
+                        </span>
+                        <h1 class="font-card-heading text-3xl sm:text-4xl font-bold text-white tracking-wide mb-3">
+                            Click to Reveal Bio
+                        </h1>
+                        <p class="text-sm text-slate-300 max-w-xs mb-7">
+                            Tap any tile inside to launch its 3D interactive showcase.
+                        </p>
+                        <div class="pulse-indicator"></div>
                     </div>
                 </div>
-                <button class="btn btn--primary" onclick="generateQuestions()" id="generateBtn">
+
+                <!-- Card Back (Dynamic Trading Card UI) -->
+                <div class="card-face card-back">
+                    <div class="card-glare" aria-hidden="true"></div>
+
+                    <div class="trading-card-frame">
+                        <!-- Top Role Banner -->
+                        <div class="card-banner-3d bg-[#387283] border-[3px] border-[#222325] rounded-xl py-2.5 px-4 text-center">
+                            <h2 id="cardRoleTitle" class="font-card-heading text-xl sm:text-2xl font-bold tracking-wider uppercase text-[#f7efe0] drop-shadow">
+                                SALESFORCE DEVELOPER
+                            </h2>
+                        </div>
+
+                        <!-- Middle Two-Column Grid -->
+                        <div class="grid grid-cols-12 gap-2.5">
+                            <!-- Left Column: Avatar & Experience Tile -->
+                            <button
+                                type="button"
+                                onclick="openDetailModal('experience')"
+                                class="card-tile avatar-tile col-span-6 p-3 flex flex-col justify-between min-h-[250px]"
+                                aria-label="View Work Experience"
+                            >
+                                <span class="tile-hint">↗</span>
+                                <div id="cardAvatarBox" class="w-full flex-1 flex items-center justify-center overflow-hidden rounded-lg mb-2">
+                                    <!-- Dynamic Photo (./photo.jpg) or SVG Avatar Fallback -->
+                                </div>
+                                <div class="bg-[#222325] text-[#f7efe0] rounded-lg px-2.5 py-2">
+                                    <div id="cardName" class="font-card-heading text-sm font-bold leading-tight truncate">
+                                        Suyash Patil
+                                    </div>
+                                    <div id="cardCurrentRole" class="text-[11px] text-amber-300 font-medium truncate mt-0.5">
+                                        Associate Consultant • Capgemini
+                                    </div>
+                                </div>
+                            </button>
+
+                            <!-- Right Column: FROM + SKILLS -->
+                            <div class="col-span-6 flex flex-col gap-2.5">
+                                <!-- FROM Tile -->
+                                <button
+                                    type="button"
+                                    onclick="openDetailModal('from')"
+                                    class="card-tile p-3 flex-1 flex flex-col justify-center"
+                                    aria-label="View About Me"
+                                >
+                                    <span class="tile-hint">↗</span>
+                                    <div class="font-card-heading text-xs sm:text-sm font-bold uppercase tracking-wider text-[#387283] mb-1">
+                                        FROM
+                                    </div>
+                                    <div id="cardLocation" class="text-sm sm:text-base font-bold leading-snug text-[#222325]">
+                                        Mumbai, Maharashtra, India
+                                    </div>
+                                    <div class="text-[11px] text-[#5e5240] mt-1 font-medium">
+                                        Tap for Bio &amp; Contact
+                                    </div>
+                                </button>
+
+                                <!-- SKILLS Tile -->
+                                <button
+                                    type="button"
+                                    onclick="openDetailModal('skills')"
+                                    class="card-tile p-3 flex-[1.35] flex flex-col justify-between"
+                                    aria-label="View Core Skills"
+                                >
+                                    <span class="tile-hint">↗</span>
+                                    <div class="font-card-heading text-xs sm:text-sm font-bold uppercase tracking-wider text-[#387283] mb-1">
+                                        SKILLS
+                                    </div>
+                                    <div id="cardSkillsList" class="text-xs sm:text-[13px] font-semibold leading-snug text-[#222325]">
+                                        SFDC, LWC, APEX, Gen AI, Service Cloud, React
+                                    </div>
+                                    <div class="text-[11px] text-[#5e5240] mt-1.5 font-medium">
+                                        Tap for 3D Radar Map
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Achievements Tile -->
+                        <button
+                            type="button"
+                            onclick="openDetailModal('achievements')"
+                            class="card-tile px-3.5 py-2.5 flex items-center gap-3.5"
+                            aria-label="View Achievements"
+                        >
+                            <span class="tile-hint">↗</span>
+                            <div class="icon-3d w-11 h-11 rounded-xl bg-amber-300/60 border-2 border-[#222325] flex items-center justify-center text-2xl shrink-0">
+                                ⭐
+                            </div>
+                            <div class="min-w-0 pr-6">
+                                <div class="font-card-heading text-xs sm:text-sm font-bold uppercase tracking-wider text-[#387283]">
+                                    ACHIEVEMENTS
+                                </div>
+                                <div id="cardTopAchievement" class="text-xs sm:text-sm font-bold text-[#222325] truncate">
+                                    VALUE CREATOR AWARD — Capgemini
+                                </div>
+                            </div>
+                        </button>
+
+                        <!-- Certifications Tile -->
+                        <button
+                            type="button"
+                            onclick="openDetailModal('certifications')"
+                            class="card-tile px-3.5 py-2.5 flex items-center gap-3.5"
+                            aria-label="View Certifications"
+                        >
+                            <span class="tile-hint">↗</span>
+                            <div class="icon-3d w-11 h-11 rounded-xl bg-teal-600/20 border-2 border-[#222325] flex items-center justify-center text-2xl shrink-0">
+                                📜
+                            </div>
+                            <div class="min-w-0 pr-6">
+                                <div class="font-card-heading text-xs sm:text-sm font-bold uppercase tracking-wider text-[#387283]">
+                                    CERTIFICATIONS
+                                </div>
+                                <div id="cardCertSummary" class="text-xs sm:text-sm font-bold text-[#222325] truncate">
+                                    9x Certified • Platform Dev II, Omnistudio &amp; More
+                                </div>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <p id="footerHint" onclick="handleSecretAdminTap()" class="mt-5 text-xs text-slate-400 text-center max-w-md z-10 select-none">
+            Click any card tile to explore its 3D interactive showcase.
+        </p>
+    </main>
+
+    <!-- 3D Showcase Detail Modal -->
+    <div id="detailModal" class="modal-overlay hidden">
+        <div class="modal-container modal-3d-window">
+            <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+                <div>
+                    <h2 id="modalTitle" class="text-lg sm:text-xl font-bold text-white">Portfolio Details</h2>
+                    <p class="text-[11px] text-slate-400 mt-0.5">
+                        Move cursor left/right to glide • Hover or click any card to reveal full details
+                    </p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button
+                        id="editSectionBtn"
+                        type="button"
+                        onclick="openEditorFromDetail()"
+                        class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 text-amber-200 border border-amber-300/30 hover:bg-amber-300 hover:text-slate-950 transition cursor-pointer"
+                    >
+                        ✏️ Edit Section
+                    </button>
+                    <button
+                        type="button"
+                        onclick="closeDetailModal()"
+                        class="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-xl flex items-center justify-center cursor-pointer"
+                        aria-label="Close modal"
+                    >
+                        &times;
+                    </button>
+                </div>
+            </div>
+            <div id="modalContent" class="flex-1 overflow-hidden">
+                <!-- 3D Horizontal Ribbon Injected Here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- AI Interview Questions Modal -->
+    <div id="interviewModal" class="modal-overlay hidden">
+        <div class="modal-container max-w-xl">
+            <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+                <div>
+                    <h2 class="text-lg font-bold text-white">✨ AI Interview Questions</h2>
+                    <p class="text-xs text-amber-300 mt-0.5">
+                        <span id="interviewRoleTitle">Role</span> • <span id="interviewRolePeriod" class="text-slate-400">Period</span>
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    onclick="closeInterviewModal()"
+                    class="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-xl flex items-center justify-center cursor-pointer"
+                >
+                    &times;
+                </button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-3" id="interviewQuestions"></div>
+            <div class="px-5 py-4 border-t border-white/10 flex justify-end gap-2">
+                <button
+                    type="button"
+                    onclick="closeInterviewModal()"
+                    class="px-4 py-2 rounded-xl text-xs font-semibold bg-white/10 text-slate-200 hover:bg-white/20 cursor-pointer"
+                >
+                    Close
+                </button>
+                <button
+                    type="button"
+                    id="generateBtn"
+                    onclick="generateQuestions()"
+                    class="px-4 py-2 rounded-xl text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 cursor-pointer"
+                >
                     Generate New Questions
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- Hidden Templates -->
-    <div class="hidden-templates">
-        <!-- About Template -->
-        <div id="summary-detailed-template" class="template-content">
-            <div class="profile-section">
-                <div class="profile-header">
-                    <h3>About Me</h3>
+    <!-- Hidden Admin Data Manager Modal (Only accessible via ?admin=true) -->
+    <div id="editorModal" class="modal-overlay hidden">
+        <div class="modal-container max-w-3xl">
+            <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-lg font-bold text-white">✏️ Portfolio Data Manager (Admin)</h2>
+                    <p class="text-xs text-slate-400">Edit here, then click <strong>Export portfolio.xlsx</strong> and upload it to your GitHub repo.</p>
                 </div>
-                <div class="profile-content">
-                    <p>I'm <strong>Suyash Patil</strong> from <strong>Mumbai, Maharashtra, India 🇮🇳</strong>.</p>
-                    <p>A passionate Salesforce Developer driven by innovation and continuous learning.</p>
-                    <div class="contact-info">
-                        <div class="contact-item">
-                            <span class="contact-label">📧 Email:</span>
-                            <span class="contact-value">ssbvpatil04@gmail.com</span>
-                        </div>
-                        <div class="contact-item">
-                            <span class="contact-label">📱 Phone:</span>
-                            <span class="contact-value">(+91) 9075354587</span>
-                        </div>
-                        <div class="contact-item">
-                            <span class="contact-label">📍 Location:</span>
-                            <span class="contact-value">Mumbai, Maharashtra</span>
-                        </div>
-                    </div>
-                </div>
+                <button
+                    type="button"
+                    onclick="closeEditorModal()"
+                    class="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-xl flex items-center justify-center cursor-pointer"
+                >
+                    &times;
+                </button>
             </div>
-        </div>
 
-        <!-- Experience Template -->
-        <div id="experience-detailed-template" class="template-content">
-            <div class="experience-section">
-                <h3>Work Experience</h3>
-                <div class="timeline">
-                    <div class="timeline-item">
-                        <div class="timeline-marker"></div>
-                        <div class="timeline-content">
-                            <h4>Associate Consultant</h4>
-                            <p class="company">Capgemini, Mumbai</p>
-                            <p class="period">MARCH 2025 - PRESENT</p>
-                            <ul class="responsibilities">
-                                <li>Worked on regular Salesforce project deliverables while exploring innovation opportunities.</li>
-                                <li>Upskilled in Agentforce and successfully presented use cases to clients.</li>
-                                <li>Contributed to projects handling both core development and PoC/demo responsibilities.</li>
-                                <li>Explored Generative AI use cases through internal PoCs to add value to client discussions.</li>
-                                <li>Completed Salesforce Omnistudio training, strengthening low-code automation capabilities.</li>
-                            </ul>
-                            <button class="btn btn--outline interview-btn" onclick="openInterviewModal('Associate Consultant', 'MARCH 2025 - PRESENT')">
-                                Generate AI Interview Questions
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="timeline-item">
-                        <div class="timeline-marker"></div>
-                        <div class="timeline-content">
-                            <h4>Sr. Analyst</h4>
-                            <p class="company">Capgemini, Mumbai</p>
-                            <p class="period">MARCH 2024 - MARCH 2025</p>
-                            <ul class="responsibilities">
-                                <li>Leveraged React to build a customer-facing web application.</li>
-                                <li>Implemented Salesforce Gen AI integrations to connect the platform with external AI tools.</li>
-                                <li>Utilized Einstein Copilot and Recommendations to enhance user productivity.</li>
-                                <li>Contributed to internal projects utilizing Gen AI, honing teamwork and practical application skills.</li>
-                            </ul>
-                            <button class="btn btn--outline interview-btn" onclick="openInterviewModal('Sr. Analyst', 'MARCH 2024 - MARCH 2025')">
-                                Generate AI Interview Questions
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="timeline-item">
-                        <div class="timeline-marker"></div>
-                        <div class="timeline-content">
-                            <h4>Analyst</h4>
-                            <p class="company">Capgemini, Mumbai</p>
-                            <p class="period">SEPT 2022 - MARCH 2024</p>
-                            <ul class="responsibilities">
-                                <li>Demonstrated Salesforce development expertise in LWC, Apex Triggers, and Apex Testing.</li>
-                                <li>Managed Service Cloud functionalities to streamline processes and improve customer service.</li>
-                                <li>Ensured data accuracy and committed to the ongoing success of development projects.</li>
-                            </ul>
-                            <button class="btn btn--outline interview-btn" onclick="openInterviewModal('Analyst', 'SEPT 2022 - MARCH 2024')">
-                                Generate AI Interview Questions
-                            </button>
-                        </div>
-                    </div>
-                </div>
+            <!-- Tabs -->
+            <div id="editorTabs" class="px-5 py-3 border-b border-white/10 flex items-center gap-2 overflow-x-auto">
+                <button type="button" class="editor-tab active-tab" data-tab="profile" onclick="switchEditorTab('profile')">Profile</button>
+                <button type="button" class="editor-tab" data-tab="experience" onclick="switchEditorTab('experience')">Experience</button>
+                <button type="button" class="editor-tab" data-tab="skills" onclick="switchEditorTab('skills')">Skills</button>
+                <button type="button" class="editor-tab" data-tab="achievements" onclick="switchEditorTab('achievements')">Achievements</button>
+                <button type="button" class="editor-tab" data-tab="certifications" onclick="switchEditorTab('certifications')">Certifications</button>
+                <button type="button" class="editor-tab" data-tab="education" onclick="switchEditorTab('education')">Education</button>
             </div>
-        </div>
 
-        <!-- Skills Template -->
-        <div id="skills-detailed-template" class="template-content">
-            <div class="skills-section">
-                <h3>Core Skills</h3>
-                <div class="skills-radar-container" style="position: relative; height: 400px;">
-                    <canvas id="skillsRadarChart"></canvas>
-                </div>
-                <div class="skills-categories">
-                    <div class="skill-category">
-                        <h4>Salesforce Technologies</h4>
-                        <p>SFDC, Salesforce Service Cloud, Salesforce Sales Cloud, Salesforce Experience Cloud, Salesforce Agentforce, Salesforce Integration, Salesforce Data Cloud, Salesforce Case Management, Salesforce Einstein, Salesforce Flows, Lightning Web Components (LWC), APEX, SOQL, Salesforce Omnistudio</p>
-                    </div>
-                    <div class="skill-category">
-                        <h4>Programming & Web</h4>
-                        <p>React, Javascript, Java</p>
-                    </div>
-                    <div class="skill-category">
-                        <h4>Methodologies/Other</h4>
-                        <p>CRM, Agile Development, Client Communication, Problem-Solving, PoC Development</p>
-                    </div>
-                </div>
-            </div>
-        </div>
+            <!-- Dynamic Tab Body -->
+            <div id="editorBody" class="p-5 overflow-y-auto flex-1 space-y-4"></div>
 
-        <!-- Awards Template -->
-        <div id="awards-detailed-template" class="template-content">
-            <div class="awards-section">
-                <h3>Key Achievements</h3>
-                <div class="awards-list">
-                    <div class="award-item">
-                        <div class="award-icon">🏆</div>
-                        <div class="award-content">
-                            <h4>VALUE CREATOR AWARD</h4>
-                            <p class="award-org">Capgemini</p>
-                            <p class="award-period">JAN 2025 - MARCH 2025</p>
-                        </div>
-                    </div>
-                    <div class="award-item">
-                        <div class="award-icon">🌟</div>
-                        <div class="award-content">
-                            <h4>STAR AWARD</h4>
-                            <p class="award-org">Capgemini</p>
-                            <p class="award-period">JAN 2024 - JUN 2024</p>
-                        </div>
-                    </div>
-                </div>
-                <p class="achievements-note">📈 Delivered high-impact Salesforce projects & PoCs.</p>
-            </div>
-        </div>
-
-        <!-- Certifications Template -->
-        <div id="certificates-detailed-template" class="template-content">
-            <div class="certifications-section">
-                <h3>Certifications</h3>
-                <div class="cert-grid">
-                    <div class="cert-item">
-                        <div class="cert-icon">✅</div>
-                        <span>Salesforce Certified Platform Developer II</span>
-                    </div>
-                    <div class="cert-item">
-                        <div class="cert-icon">✅</div>
-                        <span>Salesforce Certified Platform Developer I</span>
-                    </div>
-                    <div class="cert-item">
-                        <div class="cert-icon">✅</div>
-                        <span>Salesforce Certified Omnistudio Developer</span>
-                    </div>
-                    <div class="cert-item">
-                        <div class="cert-icon">✅</div>
-                        <span>Salesforce Certified Agentforce Specialist</span>
-                    </div>
-                    <div class="cert-item">
-                        <div class="cert-icon">✅</div>
-                        <span>Salesforce Certified Platform App Builder</span>
-                    </div>
-                    <div class="cert-item">
-                        <div class="cert-icon">✅</div>
-                        <span>Salesforce Certified AI Associate</span>
-                    </div>
-                    <div class="cert-item">
-                        <div class="cert-icon">✅</div>
-                        <span>Salesforce Certified Administrator</span>
-                    </div>
-                    <div class="cert-item">
-                        <div class="cert-icon">✅</div>
-                        <span>Salesforce Certified Associate</span>
-                    </div>
-                    <div class="cert-item">
-                        <div class="cert-icon">✅</div>
-                        <span>Advance Java Development and Web Development</span>
-                    </div>
-                </div>
-                <div class="cert-summary">
-                    <h4>Education</h4>
-                    <div class="education-item">
-                        <h5>BE - Computer Engineering</h5>
-                        <p>Mumbai University, Mumbai</p>
-                        <p class="education-period">AUG 2018 - MAY 2022</p>
-                    </div>
+            <!-- Footer Actions -->
+            <div class="px-5 py-3.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+                <button
+                    type="button"
+                    onclick="openResetConfirm()"
+                    class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-red-500/15 text-red-300 border border-red-400/30 hover:bg-red-500/25 cursor-pointer"
+                >
+                    ↺ Reset to Defaults
+                </button>
+                <div class="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onclick="exportToExcel()"
+                        class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/10 text-teal-200 hover:bg-white/20 cursor-pointer"
+                    >
+                        📥 Export portfolio.xlsx
+                    </button>
+                    <button
+                        type="button"
+                        onclick="closeEditorModal()"
+                        class="px-4 py-2 rounded-xl text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 cursor-pointer"
+                    >
+                        Done
+                    </button>
                 </div>
             </div>
         </div>
     </div>
 
-    <script src="app.js"></script>
+    <!-- Custom Reset Confirmation Modal -->
+    <div id="resetConfirmModal" class="modal-overlay hidden">
+        <div class="modal-container max-w-sm p-6 text-center">
+            <div class="text-3xl mb-2">⚠️</div>
+            <h3 class="text-lg font-bold text-white mb-2">Reset Portfolio Data?</h3>
+            <p class="text-xs text-slate-300 mb-5">
+                This will restore all fields, roles, skills, and avatar back to the default values.
+            </p>
+            <div class="flex justify-center gap-3">
+                <button
+                    type="button"
+                    onclick="closeResetConfirm()"
+                    class="px-4 py-2 rounded-xl text-xs font-semibold bg-white/10 text-slate-200 hover:bg-white/20 cursor-pointer"
+                >
+                    Cancel
+                </button>
+                <button
+                    type="button"
+                    onclick="confirmResetData()"
+                    class="px-4 py-2 rounded-xl text-xs font-semibold bg-red-500 text-white hover:bg-red-400 cursor-pointer"
+                >
+                    Yes, Reset
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script>
+        /* =========================================================
+           Repository Configuration & Admin Mode Detection
+           ========================================================= */
+        const REPO_EXCEL_PATH = './portfolio.xlsx';
+        const REPO_PHOTO_PATH = './photo.jpg';
+        const isAdminMode = new URLSearchParams(window.location.search).get('admin') === 'true';
+
+        /* =========================================================
+           Fallback Portfolio Data (Used if ./portfolio.xlsx is absent)
+           ========================================================= */
+        const defaultPortfolioData = {
+            profile: {
+                name: "Suyash Patil",
+                title: "Salesforce Developer",
+                location: "Mumbai, Maharashtra, India",
+                email: "ssbvpatil04@gmail.com",
+                phone: "(+91) 9075354587",
+                avatarUrl: REPO_PHOTO_PATH,
+                summary: "A dedicated Salesforce Developer with a strong foundation in SFDC, Service Cloud, Sales Cloud, Experience Cloud, and emerging technologies like Agentforce and Salesforce Einstein. Experienced in React, Apex, LWC, and integrating Generative AI within the Salesforce ecosystem."
+            },
+            experience: [
+                {
+                    role: "Associate Consultant",
+                    company: "Capgemini, Mumbai",
+                    period: "MARCH 2025 - PRESENT",
+                    responsibilities: [
+                        "Worked on regular Salesforce project deliverables while exploring innovation opportunities.",
+                        "Upskilled in Agentforce and successfully presented use cases to clients.",
+                        "Contributed to projects handling both core development and PoC/demo responsibilities.",
+                        "Explored Generative AI use cases through internal PoCs to add value to client discussions.",
+                        "Completed Salesforce Omnistudio training, strengthening low-code automation capabilities."
+                    ]
+                },
+                {
+                    role: "Sr. Analyst",
+                    company: "Capgemini, Mumbai",
+                    period: "MARCH 2024 - MARCH 2025",
+                    responsibilities: [
+                        "Leveraged React to build a customer-facing web application.",
+                        "Implemented Salesforce Gen AI integrations to connect the platform with external AI tools.",
+                        "Utilized Einstein Copilot and Recommendations to enhance user productivity.",
+                        "Contributed to internal projects utilizing Gen AI, honing teamwork and practical application skills."
+                    ]
+                },
+                {
+                    role: "Analyst",
+                    company: "Capgemini, Mumbai",
+                    period: "SEPT 2022 - MARCH 2024",
+                    responsibilities: [
+                        "Demonstrated Salesforce development expertise in LWC, Apex Triggers, and Apex Testing.",
+                        "Managed Service Cloud functionalities to streamline processes and improve customer service.",
+                        "Ensured data accuracy and committed to the ongoing success of development projects."
+                    ]
+                }
+            ],
+            skills: [
+                { name: "LWC & Aura", score: 90, category: "Salesforce Technologies" },
+                { name: "APEX & SOQL", score: 86, category: "Salesforce Technologies" },
+                { name: "Gen AI & Agentforce", score: 88, category: "Salesforce Technologies" },
+                { name: "Service & Sales Cloud", score: 82, category: "Salesforce Technologies" },
+                { name: "Omnistudio & Flows", score: 80, category: "Salesforce Technologies" },
+                { name: "Integrations", score: 76, category: "Salesforce Technologies" },
+                { name: "React & JavaScript", score: 74, category: "Programming & Web" },
+                { name: "Java", score: 70, category: "Programming & Web" }
+            ],
+            achievements: [
+                {
+                    icon: "🏆",
+                    title: "VALUE CREATOR AWARD",
+                    organization: "Capgemini",
+                    period: "JAN 2025 - MARCH 2025"
+                },
+                {
+                    icon: "🌟",
+                    title: "STAR AWARD",
+                    organization: "Capgemini",
+                    period: "JAN 2024 - JUN 2024"
+                }
+            ],
+            certifications: [
+                "Salesforce Certified Platform Developer II",
+                "Salesforce Certified Platform Developer I",
+                "Salesforce Certified Omnistudio Developer",
+                "Salesforce Certified Agentforce Specialist",
+                "Salesforce Certified Platform App Builder",
+                "Salesforce Certified AI Associate",
+                "Salesforce Certified Administrator",
+                "Salesforce Certified Associate",
+                "Advance Java & Web Development"
+            ],
+            education: [
+                {
+                    degree: "BE - Computer Engineering",
+                    institution: "Mumbai University, Mumbai",
+                    period: "AUG 2018 - MAY 2022"
+                }
+            ]
+        };
+
+        let portfolioData = JSON.parse(JSON.stringify(defaultPortfolioData));
+        let isCardFlipped = false;
+        let currentEditorTab = 'profile';
+        let activeDetailSection = 'from';
+        let skillsChart = null;
+        let mouseTrail = [];
+        let galleryScrollRaf = null;
+        let toastTimer = null;
+        let secretTapCount = 0;
+        let secretTapTimer = null;
+
+        function toggleAdminMode(forceShow) {
+            const toolbar = document.getElementById('adminToolbar');
+            const editBtn = document.getElementById('editSectionBtn');
+            const shouldShow = typeof forceShow === 'boolean'
+                ? forceShow
+                : toolbar.classList.contains('hidden');
+
+            toolbar?.classList.toggle('hidden', !shouldShow);
+            editBtn?.classList.toggle('hidden', !shouldShow);
+            showToast(shouldShow ? '🛠️ Admin Mode enabled — click Download portfolio.xlsx!' : 'Admin Mode hidden.');
+        }
+
+        function handleSecretAdminTap() {
+            secretTapCount += 1;
+            clearTimeout(secretTapTimer);
+            if (secretTapCount >= 5) {
+                secretTapCount = 0;
+                toggleAdminMode();
+            } else {
+                secretTapTimer = setTimeout(() => { secretTapCount = 0; }, 1500);
+            }
+        }
+
+        /* =========================================================
+           Auto-Load ./portfolio.xlsx from GitHub Repository
+           ========================================================= */
+        function applyWorkbookToPortfolioData(arrayBuffer) {
+            if (typeof XLSX === 'undefined') return false;
+            const wb = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
+
+            if (wb.Sheets['Profile']) {
+                const rows = XLSX.utils.sheet_to_json(wb.Sheets['Profile']);
+                rows.forEach(r => {
+                    if (r.Field && r.Field in portfolioData.profile) {
+                        const val = String(r.Value ?? '').trim();
+                        if (r.Field === 'avatarUrl' && !val) return;
+                        portfolioData.profile[r.Field] = val;
+                    }
+                });
+            }
+
+            if (wb.Sheets['Experience']) {
+                const rows = XLSX.utils.sheet_to_json(wb.Sheets['Experience']);
+                if (rows.length) {
+                    portfolioData.experience = rows.map(r => ({
+                        role: String(r.Role || ''),
+                        company: String(r.Company || ''),
+                        period: String(r.Period || ''),
+                        responsibilities: String(r.Responsibilities || '').split('|').map(s => s.trim()).filter(Boolean)
+                    }));
+                }
+            }
+
+            if (wb.Sheets['Skills']) {
+                const rows = XLSX.utils.sheet_to_json(wb.Sheets['Skills']);
+                if (rows.length) {
+                    portfolioData.skills = rows.map(r => ({
+                        name: String(r.Name || ''),
+                        score: Number(r.Score) || 75,
+                        category: String(r.Category || 'General')
+                    }));
+                }
+            }
+
+            if (wb.Sheets['Achievements']) {
+                const rows = XLSX.utils.sheet_to_json(wb.Sheets['Achievements']);
+                if (rows.length) {
+                    portfolioData.achievements = rows.map(r => ({
+                        icon: String(r.Icon || '🏆'),
+                        title: String(r.Title || ''),
+                        organization: String(r.Organization || ''),
+                        period: String(r.Period || '')
+                    }));
+                }
+            }
+
+            if (wb.Sheets['Certifications']) {
+                const rows = XLSX.utils.sheet_to_json(wb.Sheets['Certifications']);
+                if (rows.length) {
+                    portfolioData.certifications = rows.map(r => String(r.Certification || '')).filter(Boolean);
+                }
+            }
+
+            if (wb.Sheets['Education']) {
+                const rows = XLSX.utils.sheet_to_json(wb.Sheets['Education']);
+                if (rows.length) {
+                    portfolioData.education = rows.map(r => ({
+                        degree: String(r.Degree || ''),
+                        institution: String(r.Institution || ''),
+                        period: String(r.Period || '')
+                    }));
+                }
+            }
+
+            return true;
+        }
+
+        async function loadPortfolioFromRepoExcel() {
+            try {
+                // Cache-busting query ensures updates committed to GitHub appear immediately
+                const response = await fetch(`${REPO_EXCEL_PATH}?v=${Date.now()}`);
+                if (!response.ok) return;
+                const buffer = await response.arrayBuffer();
+                if (applyWorkbookToPortfolioData(buffer)) {
+                    renderCard();
+                }
+            } catch (err) {
+                // Silent fallback to built-in defaultPortfolioData when previewed without repo files
+                console.info('Using built-in portfolio data (./portfolio.xlsx not found yet).');
+            }
+        }
+
+        /* =========================================================
+           Utility Helpers
+           ========================================================= */
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            if (!toast) return;
+            toast.textContent = message;
+            toast.classList.add('show');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+        }
+
+        function copyTextToClipboard(text) {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                showToast('Copied to clipboard!');
+            } catch (err) {
+                showToast('Could not copy text.');
+            }
+        }
+
+        /* =========================================================
+           Custom Illustrated SVG Avatar Fallback & Admin Photo Preview
+           ========================================================= */
+        function getIllustratedAvatarSvg() {
+            return `
+                <svg viewBox="0 0 180 200" class="w-full h-full max-h-[185px] drop-shadow" xmlns="http://www.w3.org/2000/svg" aria-label="Illustrated Avatar">
+                    <path d="M22 198 C25 152, 52 138, 90 138 C128 138, 155 152, 158 198 Z" fill="#3a3d40" stroke="#222325" stroke-width="4"/>
+                    <polygon points="70,138 90,174 110,138" fill="#f7efe0" stroke="#222325" stroke-width="3"/>
+                    <polygon points="85,152 95,152 98,198 82,198" fill="#387283" stroke="#222325" stroke-width="3"/>
+                    <polygon points="84,145 96,145 94,155 86,155" fill="#2b5966" stroke="#222325" stroke-width="2.5"/>
+                    <rect x="76" y="114" width="28" height="28" rx="10" fill="#d99b6c" stroke="#222325" stroke-width="3.5"/>
+                    <ellipse cx="48" cy="84" rx="8" ry="12" fill="#d99b6c" stroke="#222325" stroke-width="3.5"/>
+                    <ellipse cx="132" cy="84" rx="8" ry="12" fill="#d99b6c" stroke="#222325" stroke-width="3.5"/>
+                    <rect x="52" y="34" width="76" height="88" rx="36" fill="#e5aa7a" stroke="#222325" stroke-width="4"/>
+                    <path d="M48 72 C46 34, 68 18, 96 20 C124 22, 136 42, 132 72 C126 52, 114 44, 92 44 C70 44, 58 54, 48 72 Z" fill="#232220" stroke="#222325" stroke-width="3.5"/>
+                    <rect x="60" y="72" width="26" height="19" rx="6" fill="rgba(255,255,255,0.22)" stroke="#222325" stroke-width="3.2"/>
+                    <rect x="94" y="72" width="26" height="19" rx="6" fill="rgba(255,255,255,0.22)" stroke="#222325" stroke-width="3.2"/>
+                    <line x1="86" y1="81" x2="94" y2="81" stroke="#222325" stroke-width="3.2"/>
+                    <circle cx="73" cy="81" r="3.5" fill="#222325"/>
+                    <circle cx="107" cy="81" r="3.5" fill="#222325"/>
+                    <path d="M62 65 Q73 61 83 65" fill="none" stroke="#222325" stroke-width="3.2" stroke-linecap="round"/>
+                    <path d="M97 65 Q107 61 118 65" fill="none" stroke="#222325" stroke-width="3.2" stroke-linecap="round"/>
+                    <path d="M77 101 Q90 96 103 101" fill="none" stroke="#232220" stroke-width="4.5" stroke-linecap="round"/>
+                    <path d="M82 109 Q90 114 98 109" fill="none" stroke="#222325" stroke-width="2.8" stroke-linecap="round"/>
+                </svg>
+            `;
+        }
+
+        function handlePhotoUpload(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                showToast('Please select a valid image file.');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                portfolioData.profile.avatarUrl = e.target.result;
+                renderCard();
+                if (!document.getElementById('editorModal').classList.contains('hidden')) {
+                    renderEditorTab();
+                }
+                showToast('Previewing photo! Commit it as photo.jpg in your repo.');
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        }
+
+        function resetToSvgAvatar() {
+            portfolioData.profile.avatarUrl = '';
+            renderCard();
+            renderEditorTab();
+            showToast('Switched to SVG Avatar.');
+        }
+
+        /* =========================================================
+           Render Dynamic Trading Card
+           ========================================================= */
+        function renderCard() {
+            const { profile, experience, skills, achievements, certifications } = portfolioData;
+
+            document.getElementById('cardRoleTitle').textContent = profile.title || 'DEVELOPER';
+            document.getElementById('cardName').textContent = profile.name || 'Your Name';
+            document.getElementById('cardLocation').textContent = profile.location || 'Location';
+
+            const latestRole = experience[0];
+            document.getElementById('cardCurrentRole').textContent = latestRole
+                ? `${latestRole.role} • ${latestRole.company.split(',')[0]}`
+                : profile.title;
+
+            const avatarBox = document.getElementById('cardAvatarBox');
+            if (profile.avatarUrl) {
+                avatarBox.innerHTML = `
+                    <img
+                        src="${escapeHtml(profile.avatarUrl)}"
+                        alt="${escapeHtml(profile.name)}"
+                        class="w-full h-[185px] object-cover rounded-lg border-2 border-[#222325]"
+                        onerror="this.parentElement.innerHTML = getIllustratedAvatarSvg()"
+                    />
+                `;
+            } else {
+                avatarBox.innerHTML = getIllustratedAvatarSvg();
+            }
+
+            const topSkillNames = skills.slice(0, 6).map(s => s.name).join(', ');
+            document.getElementById('cardSkillsList').textContent = topSkillNames || 'Skills';
+
+            const topAch = achievements[0];
+            document.getElementById('cardTopAchievement').textContent = topAch
+                ? `${topAch.title} — ${topAch.organization}`
+                : 'Achievements';
+
+            const certCount = certifications.length;
+            const firstCert = certifications[0] ? certifications[0].replace(/^Salesforce Certified\s+/i, '') : 'View Credentials';
+            document.getElementById('cardCertSummary').textContent = certCount
+                ? `${certCount}x Certified • ${firstCert} & More`
+                : 'Certifications';
+        }
+
+        /* =========================================================
+           3D Card Flip & Holographic Tilt
+           ========================================================= */
+        function flipCard() {
+            if (!isCardFlipped) {
+                document.getElementById('cardContainer').classList.add('flipped');
+                isCardFlipped = true;
+            }
+        }
+
+        function initialize3DCardTilt() {
+            const card = document.getElementById('cardContainer');
+            const bg3d = document.getElementById('scene3dBg');
+            if (!card) return;
+
+            card.addEventListener('mousemove', (e) => {
+                if (!isCardFlipped) return;
+                const rect = card.getBoundingClientRect();
+                const x = (e.clientX - rect.left) / rect.width;
+                const y = (e.clientY - rect.top) / rect.height;
+
+                const rotateX = (y - 0.5) * -12;
+                const rotateY = (x - 0.5) * 12;
+
+                card.style.transform = `rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg)`;
+                card.style.setProperty('--glare-x', `${(x * 100).toFixed(1)}%`);
+                card.style.setProperty('--glare-y', `${(y * 100).toFixed(1)}%`);
+                card.style.setProperty('--glare-opacity', '0.85');
+            });
+
+            card.addEventListener('mouseleave', () => {
+                card.style.transform = 'rotateX(0deg) rotateY(0deg)';
+                card.style.setProperty('--glare-opacity', '0');
+            });
+
+            // Subtle parallax for floating 3D glass cubes
+            document.addEventListener('mousemove', (e) => {
+                if (!bg3d) return;
+                const nx = (e.clientX / window.innerWidth - 0.5) * 18;
+                const ny = (e.clientY / window.innerHeight - 0.5) * 18;
+                bg3d.style.transform = `translate3d(${(-nx).toFixed(1)}px, ${(-ny).toFixed(1)}px, 0)`;
+            });
+        }
+
+        /* =========================================================
+           3D Horizontal Showcase Modal Builders & Interactions
+           ========================================================= */
+        function build3DSlidesForSection(section) {
+            const { profile, experience, skills, achievements, certifications, education } = portfolioData;
+
+            if (section === 'experience') {
+                if (!experience.length) {
+                    return [`<div class="flex flex-col items-center justify-center flex-1 text-center text-slate-400">
+                        <div class="text-4xl mb-3">💼</div>
+                        <p class="text-xs">No work experience listed yet.</p>
+                    </div>`];
+                }
+                return experience.map((exp, idx) => {
+                    const count = (exp.responsibilities || []).length;
+                    return `
+                    <div class="flex flex-col flex-1 relative z-20">
+                        <div>
+                            <div class="flex items-center justify-between gap-2 mb-2.5">
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-400/15 text-teal-300 border border-teal-400/30">
+                                    Role #${idx + 1}
+                                </span>
+                                <span class="text-[10px] font-semibold text-amber-300 truncate">${escapeHtml(exp.period)}</span>
+                            </div>
+                            <h3 class="text-lg font-bold text-white leading-snug line-clamp-2">${escapeHtml(exp.role)}</h3>
+                            <p class="text-xs sm:text-sm font-medium text-teal-300 mt-1 truncate">${escapeHtml(exp.company)}</p>
+                        </div>
+
+                        <div class="card-compact-footer">
+                            <span class="text-[11px] text-slate-400">${count} highlights</span>
+                            <span class="card-compact-pill">Hover</span>
+                        </div>
+
+                        <div class="card-reveal-content flex flex-col flex-1 justify-between">
+                            <ul class="slide-scroll-area space-y-2 text-xs sm:text-sm text-slate-300 pr-1">
+                                ${(exp.responsibilities || []).map(r => `
+                                    <li class="flex items-start gap-2">
+                                        <span class="text-amber-300 mt-0.5">▸</span>
+                                        <span>${escapeHtml(r)}</span>
+                                    </li>
+                                `).join('')}
+                            </ul>
+                            <button
+                                type="button"
+                                onclick="openInterviewModal('${escapeHtml(exp.role)}', '${escapeHtml(exp.period)}')"
+                                class="mt-4 w-full py-2 px-3 rounded-xl text-xs font-semibold bg-white/10 text-amber-200 border border-amber-300/30 hover:bg-amber-300 hover:text-slate-950 transition cursor-pointer"
+                            >
+                                ✨ Generate Interview Questions
+                            </button>
+                        </div>
+                    </div>
+                `;
+                });
+            }
+
+            if (section === 'skills') {
+                const cards = [];
+                cards.push(`
+                    <div class="flex flex-col flex-1 relative z-20">
+                        <div>
+                            <div class="flex items-center justify-between mb-2.5">
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-400/15 text-amber-300 border border-amber-400/30">
+                                    Radar View
+                                </span>
+                                <span class="text-[11px] text-slate-400">${skills.length} Skills</span>
+                            </div>
+                            <h3 class="text-lg font-bold text-white leading-snug">Core Proficiency Map</h3>
+                            <p class="text-xs text-slate-400 mt-1">Visual radar breakdown</p>
+                        </div>
+
+                        <div class="card-compact-footer">
+                            <span class="text-lg">📊</span>
+                            <span class="card-compact-pill">Hover to View</span>
+                        </div>
+
+                        <div class="card-reveal-content flex-1">
+                            <div class="relative h-[255px] w-full">
+                                <canvas id="skillsRadarChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                `);
+
+                const grouped = {};
+                skills.forEach(s => {
+                    const cat = s.category || 'General';
+                    if (!grouped[cat]) grouped[cat] = [];
+                    grouped[cat].push(s);
+                });
+
+                Object.entries(grouped).forEach(([cat, items]) => {
+                    const avg = Math.round(items.reduce((sum, s) => sum + (Number(s.score) || 0), 0) / items.length);
+                    cards.push(`
+                        <div class="flex flex-col flex-1 relative z-20">
+                            <div>
+                                <div class="flex items-center justify-between mb-2.5">
+                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-400/15 text-teal-300 border border-teal-400/30">
+                                        Category
+                                    </span>
+                                    <span class="text-[11px] font-semibold text-amber-300">${avg}% avg</span>
+                                </div>
+                                <h3 class="text-lg font-bold text-white leading-snug">${escapeHtml(cat)}</h3>
+                                <p class="text-xs text-slate-400 mt-1">${items.length} tracked skills</p>
+                            </div>
+
+                            <div class="card-compact-footer">
+                                <span class="text-[11px] text-slate-400 truncate">${escapeHtml(items[0]?.name || '')}</span>
+                                <span class="card-compact-pill">Hover</span>
+                            </div>
+
+                            <div class="card-reveal-content">
+                                <div class="slide-scroll-area space-y-3 pr-1">
+                                    ${items.map(item => `
+                                        <div>
+                                            <div class="flex justify-between text-xs font-medium mb-1">
+                                                <span class="text-slate-200">${escapeHtml(item.name)}</span>
+                                                <span class="text-teal-300">${Number(item.score) || 0}%</span>
+                                            </div>
+                                            <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                                                <div class="h-full rounded-full bg-gradient-to-r from-teal-400 to-amber-300" style="width: ${Math.min(100, Math.max(0, Number(item.score) || 0))}%"></div>
+                                            </div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        </div>
+                    `);
+                });
+                return cards;
+            }
+
+            if (section === 'achievements') {
+                if (!achievements.length) {
+                    return [`<div class="flex flex-col items-center justify-center flex-1 text-center text-slate-400">
+                        <div class="text-4xl mb-3">🏆</div>
+                        <p class="text-xs">No achievements listed yet.</p>
+                    </div>`];
+                }
+                return achievements.map((ach, idx) => `
+                    <div class="flex flex-col flex-1 items-center text-center relative z-20 pt-2">
+                        <div class="w-14 h-14 rounded-2xl bg-amber-400/15 border border-amber-300/35 flex items-center justify-center text-3xl mb-3 shadow-lg">
+                            ${escapeHtml(ach.icon || '🏆')}
+                        </div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-400/15 text-teal-300 mb-2">
+                            Award #${idx + 1}
+                        </span>
+                        <h3 class="text-base sm:text-lg font-bold text-white leading-snug">${escapeHtml(ach.title)}</h3>
+
+                        <div class="card-compact-footer w-full justify-center">
+                            <span class="card-compact-pill">${escapeHtml(ach.organization)}</span>
+                        </div>
+
+                        <div class="card-reveal-content w-full">
+                            <div class="mt-3 p-4 rounded-xl bg-white/5 border border-white/10 space-y-1.5">
+                                <p class="text-sm font-semibold text-amber-300">${escapeHtml(ach.organization)}</p>
+                                <p class="text-xs text-slate-300">${escapeHtml(ach.period)}</p>
+                                <p class="text-[11px] text-teal-300 pt-1">Recognized for high-impact delivery &amp; innovation</p>
+                            </div>
+                        </div>
+                    </div>
+                `);
+            }
+
+            if (section === 'certifications') {
+                const cards = certifications.map((cert, idx) => `
+                    <div class="flex flex-col flex-1 relative z-20">
+                        <div>
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="w-10 h-10 rounded-xl bg-teal-400/15 border border-teal-300/30 flex items-center justify-center text-lg">✅</span>
+                                <span class="text-xs font-semibold text-slate-400">#${idx + 1}</span>
+                            </div>
+                            <span class="text-[10px] uppercase tracking-wider font-bold text-teal-300">Verified Credential</span>
+                            <h3 class="text-sm sm:text-base font-bold text-white mt-1 leading-snug">${escapeHtml(cert)}</h3>
+                        </div>
+
+                        <div class="card-compact-footer">
+                            <span class="text-[11px] text-amber-300 font-medium">Active</span>
+                            <span class="card-compact-pill">Hover</span>
+                        </div>
+
+                        <div class="card-reveal-content">
+                            <div class="mt-4 p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="text-slate-400">Status</span>
+                                    <span class="text-emerald-300 font-semibold">● Active &amp; Verified</span>
+                                </div>
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="text-slate-400">Credential Holder</span>
+                                    <span class="text-slate-200 font-medium">${escapeHtml(profile.name)}</span>
+                                </div>
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="text-slate-400">Badge #</span>
+                                    <span class="text-amber-300 font-semibold">${idx + 1} of ${certifications.length}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `);
+
+                education.forEach(edu => {
+                    cards.push(`
+                        <div class="flex flex-col flex-1 relative z-20">
+                            <div>
+                                <div class="flex items-center justify-between mb-3">
+                                    <span class="w-10 h-10 rounded-xl bg-amber-400/15 border border-amber-300/30 flex items-center justify-center text-lg">🎓</span>
+                                    <span class="text-[10px] font-semibold text-amber-300">${escapeHtml(edu.period)}</span>
+                                </div>
+                                <span class="text-[10px] uppercase tracking-wider font-bold text-amber-300">Education</span>
+                                <h3 class="text-base font-bold text-white mt-1 leading-snug">${escapeHtml(edu.degree)}</h3>
+                            </div>
+
+                            <div class="card-compact-footer">
+                                <span class="text-[11px] text-slate-400 truncate">${escapeHtml(edu.institution.split(',')[0])}</span>
+                                <span class="card-compact-pill">Hover</span>
+                            </div>
+
+                            <div class="card-reveal-content">
+                                <div class="mt-4 p-4 rounded-xl bg-white/5 border border-white/10 space-y-1.5">
+                                    <div class="text-xs text-slate-400">Institution</div>
+                                    <div class="text-sm font-semibold text-white">${escapeHtml(edu.institution)}</div>
+                                    <div class="text-xs text-teal-300 pt-1">${escapeHtml(edu.period)} • Academic Degree</div>
+                                </div>
+                            </div>
+                        </div>
+                    `);
+                });
+
+                return cards.length ? cards : [`<div class="text-center text-slate-400 py-8">No certifications listed yet.</div>`];
+            }
+
+            // Default: 'from' (About Me)
+            return [
+                `
+                <div class="flex flex-col flex-1 relative z-20">
+                    <div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-400/15 text-teal-300 border border-teal-400/30">
+                            Profile Bio
+                        </span>
+                        <h3 class="text-xl font-bold text-white mt-3">${escapeHtml(profile.name)}</h3>
+                        <p class="text-xs sm:text-sm font-semibold text-amber-300 mt-0.5">${escapeHtml(profile.title)}</p>
+                    </div>
+
+                    <div class="card-compact-footer">
+                        <span class="text-[11px] text-slate-400 truncate">📍 ${escapeHtml(profile.location.split(',')[0])}</span>
+                        <span class="card-compact-pill">Hover</span>
+                    </div>
+
+                    <div class="card-reveal-content flex flex-col flex-1 justify-between">
+                        <p class="text-sm text-slate-300 leading-relaxed mt-2">${escapeHtml(profile.summary)}</p>
+                        <div class="mt-5 pt-3 border-t border-white/10 text-xs text-slate-400">
+                            📍 ${escapeHtml(profile.location)}
+                        </div>
+                    </div>
+                </div>
+                `,
+                `
+                <div class="flex flex-col flex-1 relative z-20">
+                    <div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-400/15 text-amber-300 border border-amber-400/30">
+                            Direct Contact
+                        </span>
+                        <h3 class="text-xl font-bold text-white mt-3">Get in Touch</h3>
+                        <p class="text-xs text-slate-400 mt-1">Email &amp; phone details</p>
+                    </div>
+
+                    <div class="card-compact-footer">
+                        <span class="text-base">📧</span>
+                        <span class="card-compact-pill">Hover</span>
+                    </div>
+
+                    <div class="card-reveal-content flex flex-col flex-1 justify-between">
+                        <div class="space-y-3 text-sm mt-2">
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/10">
+                                <div class="text-[10px] uppercase tracking-wider text-slate-400">Email</div>
+                                <div class="text-teal-300 font-medium break-all mt-0.5">${escapeHtml(profile.email)}</div>
+                            </div>
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/10">
+                                <div class="text-[10px] uppercase tracking-wider text-slate-400">Phone</div>
+                                <div class="text-slate-200 font-medium mt-0.5">${escapeHtml(profile.phone)}</div>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onclick="copyTextToClipboard('${escapeHtml(profile.email)}')"
+                            class="mt-4 w-full py-2 px-3 rounded-xl text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 transition cursor-pointer"
+                        >
+                            📋 Copy Email Address
+                        </button>
+                    </div>
+                </div>
+                `,
+                `
+                <div class="flex flex-col flex-1 relative z-20">
+                    <div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-400/15 text-teal-300 border border-teal-400/30">
+                            Portfolio Snapshot
+                        </span>
+                        <h3 class="text-xl font-bold text-white mt-3">At a Glance</h3>
+                        <p class="text-xs text-slate-400 mt-1">Key career metrics</p>
+                    </div>
+
+                    <div class="card-compact-footer">
+                        <span class="text-[11px] text-amber-300 font-semibold">${certifications.length}x Certified</span>
+                        <span class="card-compact-pill">Hover</span>
+                    </div>
+
+                    <div class="card-reveal-content">
+                        <div class="grid grid-cols-2 gap-3 mt-2">
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
+                                <div class="text-2xl font-bold text-amber-300">${experience.length}</div>
+                                <div class="text-[11px] text-slate-400 mt-0.5">Roles</div>
+                            </div>
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
+                                <div class="text-2xl font-bold text-teal-300">${certifications.length}</div>
+                                <div class="text-[11px] text-slate-400 mt-0.5">Certifications</div>
+                            </div>
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
+                                <div class="text-2xl font-bold text-teal-300">${skills.length}</div>
+                                <div class="text-[11px] text-slate-400 mt-0.5">Core Skills</div>
+                            </div>
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
+                                <div class="text-2xl font-bold text-amber-300">${achievements.length}</div>
+                                <div class="text-[11px] text-slate-400 mt-0.5">Awards</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                `
+            ];
+        }
+
+        function openDetailModal(section) {
+            activeDetailSection = section;
+            const modal = document.getElementById('detailModal');
+            const titleEl = document.getElementById('modalTitle');
+            const contentEl = document.getElementById('modalContent');
+
+            const titles = {
+                from: '👤 About Me & Contact',
+                experience: '💼 Work Experience',
+                skills: '⚡ Core Skills & Proficiency',
+                achievements: '🏆 Key Achievements',
+                certifications: '✅ Certifications & Education'
+            };
+
+            titleEl.textContent = titles[section] || 'Portfolio Details';
+
+            const slidesHtml = build3DSlidesForSection(section);
+
+            contentEl.innerHTML = `
+                <div class="gallery-3d-viewport" id="gallery3dViewport">
+                    <div class="gallery-scroll-edge edge-left" id="edgeLeft" aria-hidden="true">‹</div>
+                    <div class="gallery-3d-track" id="gallery3dTrack">
+                        ${slidesHtml.map((html) => `
+                            <div class="card-3d-item">
+                                <div class="card-3d-slide-glare" aria-hidden="true"></div>
+                                ${html}
+                            </div>
+                        `).join('')}
+                    </div>
+                    <div class="gallery-scroll-edge edge-right" id="edgeRight" aria-hidden="true">›</div>
+                </div>
+            `;
+
+            modal.classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+
+            attach3DGalleryInteractions();
+
+            if (section === 'skills') {
+                setTimeout(() => renderSkillsRadarChart(), 140);
+            }
+        }
+
+        function attach3DGalleryInteractions() {
+            const viewport = document.getElementById('gallery3dViewport');
+            const track = document.getElementById('gallery3dTrack');
+            const edgeLeft = document.getElementById('edgeLeft');
+            const edgeRight = document.getElementById('edgeRight');
+            if (!viewport || !track) return;
+
+            let targetVelocity = 0;
+            let currentVelocity = 0;
+
+            if (galleryScrollRaf) {
+                cancelAnimationFrame(galleryScrollRaf);
+                galleryScrollRaf = null;
+            }
+
+            // Cursor-driven horizontal scrolling with gentle acceleration curve
+            viewport.addEventListener('mousemove', (e) => {
+                const rect = viewport.getBoundingClientRect();
+                const normX = (e.clientX - rect.left) / rect.width;
+
+                if (normX > 0.66) {
+                    const ratio = (normX - 0.66) / 0.34;
+                    targetVelocity = Math.pow(ratio, 1.8) * 14;
+                } else if (normX < 0.34) {
+                    const ratio = (0.34 - normX) / 0.34;
+                    targetVelocity = -Math.pow(ratio, 1.8) * 14;
+                } else {
+                    targetVelocity = 0;
+                }
+
+                if (edgeLeft) edgeLeft.classList.toggle('active', targetVelocity < -0.5);
+                if (edgeRight) edgeRight.classList.toggle('active', targetVelocity > 0.5);
+            });
+
+            viewport.addEventListener('mouseleave', () => {
+                targetVelocity = 0;
+                if (edgeLeft) edgeLeft.classList.remove('active');
+                if (edgeRight) edgeRight.classList.remove('active');
+            });
+
+            // Smooth vertical wheel -> horizontal scroll
+            track.addEventListener('wheel', (e) => {
+                if (e.target.closest('.slide-scroll-area')) return;
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                    e.preventDefault();
+                    track.scrollLeft += e.deltaY * 1.1;
+                }
+            }, { passive: false });
+
+            function stepHorizontalScroll() {
+                currentVelocity += (targetVelocity - currentVelocity) * 0.1;
+                if (Math.abs(currentVelocity) > 0.08) {
+                    track.scrollLeft += currentVelocity;
+                }
+                galleryScrollRaf = requestAnimationFrame(stepHorizontalScroll);
+            }
+            galleryScrollRaf = requestAnimationFrame(stepHorizontalScroll);
+
+            // Card click-to-expand + smooth 3D hover tilt & glare
+            const cards = track.querySelectorAll('.card-3d-item');
+            cards.forEach((card) => {
+                card.addEventListener('click', (e) => {
+                    if (e.target.closest('button')) return;
+
+                    const wasExpanded = card.classList.contains('is-expanded');
+                    cards.forEach(c => c.classList.remove('is-expanded'));
+
+                    if (!wasExpanded) {
+                        card.classList.add('is-expanded');
+                        track.classList.add('has-expanded');
+                        card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                    } else {
+                        track.classList.remove('has-expanded');
+                    }
+
+                    if (skillsChart) {
+                        setTimeout(() => skillsChart && skillsChart.resize(), 420);
+                    }
+                });
+
+                card.addEventListener('mouseenter', () => {
+                    // Minimize any previously expanded card when hovering a different card
+                    if (!card.classList.contains('is-expanded')) {
+                        cards.forEach(c => c.classList.remove('is-expanded'));
+                        track.classList.remove('has-expanded');
+                    }
+                    card.classList.add('is-tilting');
+                    if (skillsChart && card.querySelector('#skillsRadarChart')) {
+                        setTimeout(() => skillsChart && skillsChart.resize(), 420);
+                    }
+                });
+
+                card.addEventListener('mousemove', (e) => {
+                    const rect = card.getBoundingClientRect();
+                    const relX = (e.clientX - rect.left) / rect.width;
+                    const relY = (e.clientY - rect.top) / rect.height;
+
+                    const rx = (relY - 0.5) * -8;
+                    const ry = (relX - 0.5) * 8;
+
+                    card.style.transform = `perspective(1000px) translateY(-6px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+                    card.style.setProperty('--slide-glare-x', `${(relX * 100).toFixed(1)}%`);
+                    card.style.setProperty('--slide-glare-y', `${(relY * 100).toFixed(1)}%`);
+                    card.style.setProperty('--slide-glare-opacity', '1');
+                });
+
+                card.addEventListener('mouseleave', () => {
+                    card.classList.remove('is-tilting');
+                    card.style.transform = '';
+                    card.style.setProperty('--slide-glare-opacity', '0');
+                });
+            });
+        }
+
+        function closeDetailModal() {
+            const modal = document.getElementById('detailModal');
+            modal.classList.add('hidden');
+            document.body.style.overflow = '';
+            if (galleryScrollRaf) {
+                cancelAnimationFrame(galleryScrollRaf);
+                galleryScrollRaf = null;
+            }
+            if (skillsChart) {
+                skillsChart.destroy();
+                skillsChart = null;
+            }
+        }
+
+        function openEditorFromDetail() {
+            const tabMap = {
+                from: 'profile',
+                experience: 'experience',
+                skills: 'skills',
+                achievements: 'achievements',
+                certifications: 'certifications'
+            };
+            const targetTab = tabMap[activeDetailSection] || 'profile';
+            closeDetailModal();
+            openEditorModal(targetTab);
+        }
+
+        function renderSkillsRadarChart() {
+            const canvas = document.getElementById('skillsRadarChart');
+            if (!canvas || typeof Chart === 'undefined') return;
+
+            if (skillsChart) {
+                skillsChart.destroy();
+                skillsChart = null;
+            }
+
+            const topSkills = portfolioData.skills.slice(0, 8);
+            skillsChart = new Chart(canvas.getContext('2d'), {
+                type: 'radar',
+                data: {
+                    labels: topSkills.map(s => s.name),
+                    datasets: [{
+                        label: 'Proficiency',
+                        data: topSkills.map(s => Number(s.score) || 0),
+                        backgroundColor: 'rgba(50, 184, 198, 0.25)',
+                        borderColor: '#32b8c6',
+                        borderWidth: 2,
+                        pointBackgroundColor: '#f4c553',
+                        pointBorderColor: '#12161c',
+                        pointRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        r: {
+                            beginAtZero: true,
+                            max: 100,
+                            ticks: { display: false, stepSize: 25 },
+                            grid: { color: 'rgba(255, 255, 255, 0.12)' },
+                            angleLines: { color: 'rgba(255, 255, 255, 0.12)' },
+                            pointLabels: {
+                                color: '#cbd5e1',
+                                font: { size: 11, weight: '500' }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        /* =========================================================
+           AI Interview Questions Modal
+           ========================================================= */
+        function openInterviewModal(role, period) {
+            document.getElementById('interviewRoleTitle').textContent = role;
+            document.getElementById('interviewRolePeriod').textContent = period;
+            document.getElementById('interviewModal').classList.remove('hidden');
+            generateQuestions();
+        }
+
+        function closeInterviewModal() {
+            document.getElementById('interviewModal').classList.add('hidden');
+        }
+
+        function generateQuestions() {
+            const container = document.getElementById('interviewQuestions');
+            const btn = document.getElementById('generateBtn');
+            btn.disabled = true;
+            btn.textContent = 'Generating...';
+
+            container.innerHTML = `
+                <div class="flex flex-col items-center justify-center py-8 text-slate-400 text-sm">
+                    <div class="w-7 h-7 border-2 border-white/20 border-t-teal-400 rounded-full animate-spin mb-3"></div>
+                    Tailoring questions for this role...
+                </div>
+            `;
+
+            const questionBank = [
+                [
+                    { cat: "Technical Architecture", q: "How do you decide between Flows, Apex Triggers, and Omnistudio for complex enterprise automation?" },
+                    { cat: "Gen AI & Agentforce", q: "Walk through a Generative AI or Agentforce PoC you built—how did you handle prompt grounding and data security?" },
+                    { cat: "Performance", q: "How do you optimize Lightning Web Components and SOQL queries to stay safely within Salesforce governor limits?" },
+                    { cat: "Client Delivery", q: "Tell us about a time you presented a technical demo to non-technical stakeholders and won buy-in." }
+                ],
+                [
+                    { cat: "Integrations", q: "What patterns do you prefer when integrating Salesforce with external AI or REST services asynchronously?" },
+                    { cat: "Testing & Quality", q: "What is your strategy for writing resilient Apex test classes and mocking external callouts?" },
+                    { cat: "Frontend & React", q: "How do your skills in React and modern JavaScript carry over when architecting modular LWC apps?" },
+                    { cat: "Leadership", q: "Describe a tricky production defect or deployment bottleneck you resolved under tight timelines." }
+                ]
+            ];
+
+            setTimeout(() => {
+                const set = questionBank[Math.floor(Math.random() * questionBank.length)];
+                container.innerHTML = set.map(item => `
+                    <div class="p-4 rounded-xl bg-white/5 border-l-4 border-teal-400">
+                        <div class="text-xs font-bold uppercase tracking-wider text-amber-300 mb-1">${escapeHtml(item.cat)}</div>
+                        <p class="text-sm text-slate-200 leading-relaxed">${escapeHtml(item.q)}</p>
+                    </div>
+                `).join('');
+                btn.disabled = false;
+                btn.textContent = 'Generate New Questions';
+            }, 650);
+        }
+
+        /* =========================================================
+           Admin-Only Portfolio Data Manager (?admin=true)
+           ========================================================= */
+        function openEditorModal(tab = 'profile') {
+            currentEditorTab = tab;
+            document.getElementById('editorModal').classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+            switchEditorTab(tab);
+        }
+
+        function closeEditorModal() {
+            document.getElementById('editorModal').classList.add('hidden');
+            document.body.style.overflow = '';
+            renderCard();
+        }
+
+        function switchEditorTab(tab) {
+            currentEditorTab = tab;
+            document.querySelectorAll('#editorTabs .editor-tab').forEach(btn => {
+                btn.classList.toggle('active-tab', btn.dataset.tab === tab);
+            });
+            renderEditorTab();
+        }
+
+        function renderEditorTab() {
+            const body = document.getElementById('editorBody');
+            const inputCls = "w-full px-3 py-2 rounded-lg bg-slate-900/90 border border-white/15 text-sm text-white focus:outline-none focus:border-teal-400";
+
+            if (currentEditorTab === 'profile') {
+                const p = portfolioData.profile;
+                body.innerHTML = `
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
+                            <input type="text" class="${inputCls}" value="${escapeHtml(p.name)}" oninput="updateProfileField('name', this.value)">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">Role / Headline</label>
+                            <input type="text" class="${inputCls}" value="${escapeHtml(p.title)}" oninput="updateProfileField('title', this.value)">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">Location</label>
+                            <input type="text" class="${inputCls}" value="${escapeHtml(p.location)}" oninput="updateProfileField('location', this.value)">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">Email</label>
+                            <input type="email" class="${inputCls}" value="${escapeHtml(p.email)}" oninput="updateProfileField('email', this.value)">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">Phone</label>
+                            <input type="text" class="${inputCls}" value="${escapeHtml(p.phone)}" oninput="updateProfileField('phone', this.value)">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">Photo Path in Repo (e.g. ./photo.jpg)</label>
+                            <input type="text" class="${inputCls}" placeholder="./photo.jpg" value="${p.avatarUrl && !p.avatarUrl.startsWith('data:') ? escapeHtml(p.avatarUrl) : './photo.jpg'}" oninput="updateProfileField('avatarUrl', this.value)">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Bio Summary</label>
+                        <textarea rows="3" class="${inputCls}" oninput="updateProfileField('summary', this.value)">${escapeHtml(p.summary)}</textarea>
+                    </div>
+                `;
+                return;
+            }
+
+            if (currentEditorTab === 'experience') {
+                body.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <p class="text-xs text-slate-400">Each role becomes its own interactive 3D card.</p>
+                        <button type="button" onclick="addExperience()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 cursor-pointer">+ Add Role</button>
+                    </div>
+                    ${portfolioData.experience.map((exp, i) => `
+                        <div class="p-4 rounded-xl bg-white/5 border border-white/10 space-y-3">
+                            <div class="flex justify-between items-center">
+                                <span class="text-xs font-bold text-amber-300">Role #${i + 1}</span>
+                                <button type="button" onclick="deleteExperience(${i})" class="text-xs text-red-400 hover:text-red-300 cursor-pointer">Delete</button>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <input type="text" class="${inputCls}" placeholder="Role Title" value="${escapeHtml(exp.role)}" oninput="updateExperience(${i}, 'role', this.value)">
+                                <input type="text" class="${inputCls}" placeholder="Company" value="${escapeHtml(exp.company)}" oninput="updateExperience(${i}, 'company', this.value)">
+                                <input type="text" class="${inputCls}" placeholder="Period" value="${escapeHtml(exp.period)}" oninput="updateExperience(${i}, 'period', this.value)">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Responsibilities (one per line)</label>
+                                <textarea rows="3" class="${inputCls}" oninput="updateExperienceBullets(${i}, this.value)">${escapeHtml((exp.responsibilities || []).join('\n'))}</textarea>
+                            </div>
+                        </div>
+                    `).join('')}
+                `;
+                return;
+            }
+
+            if (currentEditorTab === 'skills') {
+                body.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <p class="text-xs text-slate-400">Skills power both the card preview and the 3D Radar Chart.</p>
+                        <button type="button" onclick="addSkill()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 cursor-pointer">+ Add Skill</button>
+                    </div>
+                    <div class="space-y-2.5">
+                        ${portfolioData.skills.map((s, i) => `
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                                <input type="text" class="${inputCls} sm:col-span-4" placeholder="Skill Name" value="${escapeHtml(s.name)}" oninput="updateSkill(${i}, 'name', this.value)">
+                                <input type="text" class="${inputCls} sm:col-span-4" placeholder="Category" value="${escapeHtml(s.category)}" oninput="updateSkill(${i}, 'category', this.value)">
+                                <div class="sm:col-span-3 flex items-center gap-2">
+                                    <input type="range" min="10" max="100" value="${Number(s.score) || 75}" class="flex-1 accent-teal-400" oninput="updateSkill(${i}, 'score', Number(this.value)); this.nextElementSibling.textContent = this.value + '%'">
+                                    <span class="text-xs font-semibold text-teal-300 w-9 text-right">${Number(s.score) || 75}%</span>
+                                </div>
+                                <button type="button" onclick="deleteSkill(${i})" class="sm:col-span-1 text-xs text-red-400 hover:text-red-300 cursor-pointer">✕</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+                return;
+            }
+
+            if (currentEditorTab === 'achievements') {
+                body.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <p class="text-xs text-slate-400">Highlight awards and key recognitions.</p>
+                        <button type="button" onclick="addAchievement()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 cursor-pointer">+ Add Award</button>
+                    </div>
+                    ${portfolioData.achievements.map((a, i) => `
+                        <div class="p-3.5 rounded-xl bg-white/5 border border-white/10 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                            <input type="text" class="${inputCls} sm:col-span-2 text-center" placeholder="🏆" value="${escapeHtml(a.icon || '🏆')}" oninput="updateAchievement(${i}, 'icon', this.value)">
+                            <input type="text" class="${inputCls} sm:col-span-4" placeholder="Award Title" value="${escapeHtml(a.title)}" oninput="updateAchievement(${i}, 'title', this.value)">
+                            <input type="text" class="${inputCls} sm:col-span-3" placeholder="Organization" value="${escapeHtml(a.organization)}" oninput="updateAchievement(${i}, 'organization', this.value)">
+                            <input type="text" class="${inputCls} sm:col-span-2" placeholder="Period" value="${escapeHtml(a.period)}" oninput="updateAchievement(${i}, 'period', this.value)">
+                            <button type="button" onclick="deleteAchievement(${i})" class="sm:col-span-1 text-xs text-red-400 hover:text-red-300 cursor-pointer">✕</button>
+                        </div>
+                    `).join('')}
+                `;
+                return;
+            }
+
+            if (currentEditorTab === 'certifications') {
+                body.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <p class="text-xs text-slate-400">Add or edit your certifications.</p>
+                        <button type="button" onclick="addCertification()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 cursor-pointer">+ Add Certification</button>
+                    </div>
+                    <div class="space-y-2.5">
+                        ${portfolioData.certifications.map((c, i) => `
+                            <div class="flex items-center gap-2">
+                                <input type="text" class="${inputCls}" value="${escapeHtml(c)}" oninput="updateCertification(${i}, this.value)">
+                                <button type="button" onclick="deleteCertification(${i})" class="px-3 py-2 rounded-lg bg-red-500/15 text-red-300 hover:bg-red-500/25 text-xs cursor-pointer">✕</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+                return;
+            }
+
+            if (currentEditorTab === 'education') {
+                body.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <p class="text-xs text-slate-400">Degrees and academic credentials.</p>
+                        <button type="button" onclick="addEducation()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 cursor-pointer">+ Add Education</button>
+                    </div>
+                    ${portfolioData.education.map((e, i) => `
+                        <div class="p-3.5 rounded-xl bg-white/5 border border-white/10 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                            <input type="text" class="${inputCls} sm:col-span-4" placeholder="Degree" value="${escapeHtml(e.degree)}" oninput="updateEducation(${i}, 'degree', this.value)">
+                            <input type="text" class="${inputCls} sm:col-span-4" placeholder="Institution" value="${escapeHtml(e.institution)}" oninput="updateEducation(${i}, 'institution', this.value)">
+                            <input type="text" class="${inputCls} sm:col-span-3" placeholder="Period" value="${escapeHtml(e.period)}" oninput="updateEducation(${i}, 'period', this.value)">
+                            <button type="button" onclick="deleteEducation(${i})" class="sm:col-span-1 text-xs text-red-400 hover:text-red-300 cursor-pointer">✕</button>
+                        </div>
+                    `).join('')}
+                `;
+            }
+        }
+
+        // Field Mutators (Admin Mode)
+        function updateProfileField(key, val) { portfolioData.profile[key] = val; renderCard(); }
+        function addExperience() { portfolioData.experience.unshift({ role: "New Role", company: "Company", period: "2025 - PRESENT", responsibilities: ["Key achievement"] }); renderCard(); renderEditorTab(); }
+        function updateExperience(i, key, val) { portfolioData.experience[i][key] = val; renderCard(); }
+        function updateExperienceBullets(i, val) { portfolioData.experience[i].responsibilities = val.split('\n').map(s => s.trim()).filter(Boolean); }
+        function deleteExperience(i) { portfolioData.experience.splice(i, 1); renderCard(); renderEditorTab(); }
+
+        function addSkill() { portfolioData.skills.push({ name: "New Skill", score: 80, category: "Salesforce Technologies" }); renderCard(); renderEditorTab(); }
+        function updateSkill(i, key, val) { portfolioData.skills[i][key] = val; renderCard(); }
+        function deleteSkill(i) { portfolioData.skills.splice(i, 1); renderCard(); renderEditorTab(); }
+
+        function addAchievement() { portfolioData.achievements.push({ title: "New Award", organization: "Organization", period: "2025", icon: "🏆" }); renderCard(); renderEditorTab(); }
+        function updateAchievement(i, key, val) { portfolioData.achievements[i][key] = val; renderCard(); }
+        function deleteAchievement(i) { portfolioData.achievements.splice(i, 1); renderCard(); renderEditorTab(); }
+
+        function addCertification() { portfolioData.certifications.push("New Certification"); renderCard(); renderEditorTab(); }
+        function updateCertification(i, val) { portfolioData.certifications[i] = val; renderCard(); }
+        function deleteCertification(i) { portfolioData.certifications.splice(i, 1); renderCard(); renderEditorTab(); }
+
+        function addEducation() { portfolioData.education.push({ degree: "Degree", institution: "University", period: "2020 - 2024" }); renderEditorTab(); }
+        function updateEducation(i, key, val) { portfolioData.education[i][key] = val; }
+        function deleteEducation(i) { portfolioData.education.splice(i, 1); renderEditorTab(); }
+
+        function openResetConfirm() { document.getElementById('resetConfirmModal').classList.remove('hidden'); }
+        function closeResetConfirm() { document.getElementById('resetConfirmModal').classList.add('hidden'); }
+        function confirmResetData() {
+            portfolioData = JSON.parse(JSON.stringify(defaultPortfolioData));
+            renderCard();
+            renderEditorTab();
+            closeResetConfirm();
+            showToast('Reset to default values.');
+        }
+
+        /* =========================================================
+           Admin Excel Export / Test Import
+           ========================================================= */
+        function exportToExcel() {
+            try {
+                if (typeof XLSX === 'undefined') {
+                    showToast('Excel library is still loading. Please try again.');
+                    return;
+                }
+                const wb = XLSX.utils.book_new();
+
+                const safeAvatar = portfolioData.profile.avatarUrl && !portfolioData.profile.avatarUrl.startsWith('data:')
+                    ? portfolioData.profile.avatarUrl
+                    : REPO_PHOTO_PATH;
+                const profileRows = Object.entries({ ...portfolioData.profile, avatarUrl: safeAvatar })
+                    .map(([Field, Value]) => ({ Field, Value }));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(profileRows), 'Profile');
+
+                const expRows = portfolioData.experience.map(e => ({
+                    Role: e.role,
+                    Company: e.company,
+                    Period: e.period,
+                    Responsibilities: (e.responsibilities || []).join(' | ')
+                }));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(expRows), 'Experience');
+
+                const skillRows = portfolioData.skills.map(s => ({
+                    Name: s.name,
+                    Score: s.score,
+                    Category: s.category
+                }));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(skillRows), 'Skills');
+
+                const achRows = portfolioData.achievements.map(a => ({
+                    Icon: a.icon,
+                    Title: a.title,
+                    Organization: a.organization,
+                    Period: a.period
+                }));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(achRows), 'Achievements');
+
+                const certRows = portfolioData.certifications.map(c => ({ Certification: c }));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(certRows), 'Certifications');
+
+                const eduRows = portfolioData.education.map(e => ({
+                    Degree: e.degree,
+                    Institution: e.institution,
+                    Period: e.period
+                }));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(eduRows), 'Education');
+
+                XLSX.writeFile(wb, 'portfolio.xlsx');
+                showToast('Downloaded portfolio.xlsx — upload it to your GitHub repo!');
+            } catch (err) {
+                console.error(err);
+                showToast('Error exporting Excel file.');
+            }
+        }
+
+        function importFromExcel(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    if (applyWorkbookToPortfolioData(e.target.result)) {
+                        renderCard();
+                        if (!document.getElementById('editorModal').classList.contains('hidden')) {
+                            renderEditorTab();
+                        }
+                        showToast('Excel preview loaded!');
+                    }
+                } catch (err) {
+                    console.error(err);
+                    showToast('Could not parse Excel file.');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            event.target.value = '';
+        }
+
+        /* =========================================================
+           Ambient Particles, Mouse Trail & Keyboard Navigation
+           ========================================================= */
+        function initializeParticles() {
+            const container = document.getElementById('particlesContainer');
+            if (!container) return;
+            for (let i = 0; i < 36; i++) {
+                const p = document.createElement('div');
+                p.className = 'particle';
+                p.style.left = `${Math.random() * 100}%`;
+                p.style.top = `${Math.random() * 100}%`;
+                p.style.animationDelay = `${Math.random() * 8}s`;
+                p.style.animationDuration = `${(Math.random() * 6 + 5).toFixed(1)}s`;
+                container.appendChild(p);
+            }
+        }
+
+        function initializeMouseTrail() {
+            const canvas = document.getElementById('mouseTrail');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+
+            function resize() {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            }
+            resize();
+            window.addEventListener('resize', resize);
+
+            document.addEventListener('mousemove', (e) => {
+                mouseTrail.push({ x: e.clientX, y: e.clientY, life: 1 });
+                if (mouseTrail.length > 18) mouseTrail.shift();
+            });
+
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                mouseTrail.forEach(pt => {
+                    if (pt.life > 0) {
+                        ctx.globalAlpha = pt.life * 0.28;
+                        ctx.fillStyle = '#32b8c6';
+                        ctx.beginPath();
+                        ctx.arc(pt.x, pt.y, 3 * pt.life, 0, Math.PI * 2);
+                        ctx.fill();
+                        pt.life -= 0.055;
+                    }
+                });
+                mouseTrail = mouseTrail.filter(pt => pt.life > 0);
+                requestAnimationFrame(animate);
+            }
+            animate();
+        }
+
+        function initializeKeyboardNavigation() {
+            document.addEventListener('keydown', (e) => {
+                if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'e') {
+                    e.preventDefault();
+                    toggleAdminMode();
+                    return;
+                }
+                if (e.key === 'Escape') {
+                    closeResetConfirm();
+                    closeInterviewModal();
+                    closeDetailModal();
+                    closeEditorModal();
+                }
+            });
+
+            ['detailModal', 'interviewModal', 'editorModal', 'resetConfirmModal'].forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.addEventListener('click', (e) => {
+                    if (e.target === el) {
+                        if (id === 'detailModal') closeDetailModal();
+                        if (id === 'interviewModal') closeInterviewModal();
+                        if (id === 'editorModal') closeEditorModal();
+                        if (id === 'resetConfirmModal') closeResetConfirm();
+                    }
+                });
+            });
+        }
+
+        /* =========================================================
+           Bootstrap on Window Load
+           ========================================================= */
+        window.onload = function() {
+            // Only show edit/export controls if ?admin=true is in the URL
+            if (isAdminMode) {
+                document.getElementById('adminToolbar')?.classList.remove('hidden');
+                document.getElementById('editSectionBtn')?.classList.remove('hidden');
+            }
+
+            renderCard();
+            loadPortfolioFromRepoExcel();
+            initializeParticles();
+            initializeMouseTrail();
+            initialize3DCardTilt();
+            initializeKeyboardNavigation();
+
+            setTimeout(() => {
+                if (!isCardFlipped) flipCard();
+            }, 900);
+        };
+    </script>
 </body>
 </html>
