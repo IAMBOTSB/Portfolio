@@ -14,7 +14,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Chart.js for Dynamic Skills Radar Chart -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- SheetJS for reading ./portfolio.xlsx from GitHub Repo -->
+    <!-- SheetJS for reading/exporting ./portfolio.xlsx -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
 
     <style>
@@ -770,7 +770,7 @@
 
     <!-- Main Stage -->
     <main class="main-container">
-        <!-- Hidden Admin Toolbar (Only visible when ?admin=true is in URL) -->
+        <!-- Hidden Admin Toolbar (Only visible via ?admin=true, Alt+Shift+E, or 5 taps on footer hint) -->
         <div id="adminToolbar" class="hidden w-full max-w-[540px] mb-5 flex flex-wrap items-center justify-center gap-2 z-10">
             <span class="w-full text-center text-[11px] font-semibold text-amber-300/90 mb-1">
                 🛠️ Owner Admin Mode — Edit &amp; export <code>portfolio.xlsx</code> for your GitHub repo
@@ -1023,7 +1023,7 @@
         </div>
     </div>
 
-    <!-- Hidden Admin Data Manager Modal (Only accessible via ?admin=true) -->
+    <!-- Hidden Admin Data Manager Modal -->
     <div id="editorModal" class="modal-overlay hidden">
         <div class="modal-container max-w-3xl">
             <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-2">
@@ -1223,6 +1223,43 @@
         let secretTapCount = 0;
         let secretTapTimer = null;
 
+        /* =========================================================
+           Utilities
+           ========================================================= */
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            if (!toast) return;
+            toast.textContent = message;
+            toast.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
+        }
+
+        function copyTextToClipboard(text, label = 'Copied to clipboard!') {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                showToast(label);
+            } catch (err) {
+                showToast('Unable to copy text.');
+            }
+        }
+
         function toggleAdminMode(forceShow) {
             const toolbar = document.getElementById('adminToolbar');
             const editBtn = document.getElementById('editSectionBtn');
@@ -1258,7 +1295,7 @@
                 rows.forEach(r => {
                     if (r.Field && r.Field in portfolioData.profile) {
                         const val = String(r.Value ?? '').trim();
-                        if (r.Field === 'avatarUrl' && !val) return;
+                        if (r.Field === 'avatarUrl' && (!val || val === './photo.jpg' || val === 'photo.jpg')) return;
                         portfolioData.profile[r.Field] = val;
                     }
                 });
@@ -1271,7 +1308,10 @@
                         role: String(r.Role || ''),
                         company: String(r.Company || ''),
                         period: String(r.Period || ''),
-                        responsibilities: String(r.Responsibilities || '').split('|').map(s => s.trim()).filter(Boolean)
+                        responsibilities: String(r.Responsibilities || '')
+                            .split('|')
+                            .map(s => s.trim())
+                            .filter(Boolean)
                     }));
                 }
             }
@@ -1281,9 +1321,9 @@
                 if (rows.length) {
                     portfolioData.skills = rows.map(r => ({
                         name: String(r.Name || ''),
-                        score: Number(r.Score) || 75,
+                        score: Math.min(100, Math.max(0, Number(r.Score) || 75)),
                         category: String(r.Category || 'General')
-                    }));
+                    })).filter(s => s.name);
                 }
             }
 
@@ -1295,14 +1335,16 @@
                         title: String(r.Title || ''),
                         organization: String(r.Organization || ''),
                         period: String(r.Period || '')
-                    }));
+                    })).filter(a => a.title);
                 }
             }
 
             if (wb.Sheets['Certifications']) {
                 const rows = XLSX.utils.sheet_to_json(wb.Sheets['Certifications']);
                 if (rows.length) {
-                    portfolioData.certifications = rows.map(r => String(r.Certification || '')).filter(Boolean);
+                    portfolioData.certifications = rows
+                        .map(r => String(r.Certification || '').trim())
+                        .filter(Boolean);
                 }
             }
 
@@ -1313,108 +1355,85 @@
                         degree: String(r.Degree || ''),
                         institution: String(r.Institution || ''),
                         period: String(r.Period || '')
-                    }));
+                    })).filter(e => e.degree);
                 }
             }
-
             return true;
         }
 
-        async function loadPortfolioFromRepoExcel() {
+        async function loadExcelFromRepo() {
             try {
-                // Cache-busting query ensures updates committed to GitHub appear immediately
-                const response = await fetch(`${REPO_EXCEL_PATH}?v=${Date.now()}`);
-                if (!response.ok) return;
-                const buffer = await response.arrayBuffer();
+                const res = await fetch(`${REPO_EXCEL_PATH}?v=${Date.now()}`, { cache: 'no-store' });
+                if (!res.ok) return false;
+                const buffer = await res.arrayBuffer();
                 if (applyWorkbookToPortfolioData(buffer)) {
                     renderCard();
+                    return true;
                 }
             } catch (err) {
-                // Silent fallback to built-in defaultPortfolioData when previewed without repo files
-                console.info('Using built-in portfolio data (./portfolio.xlsx not found yet).');
+                // Gracefully fall back to defaultPortfolioData when opened locally or without portfolio.xlsx
             }
+            return false;
         }
 
         /* =========================================================
-           Utility Helpers
-           ========================================================= */
-        function escapeHtml(str) {
-            return String(str ?? '')
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-        }
-
-        function showToast(message) {
-            const toast = document.getElementById('toast');
-            if (!toast) return;
-            toast.textContent = message;
-            toast.classList.add('show');
-            if (toastTimer) clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
-        }
-
-        function copyTextToClipboard(text) {
-            try {
-                const ta = document.createElement('textarea');
-                ta.value = text;
-                ta.style.position = 'fixed';
-                ta.style.opacity = '0';
-                document.body.appendChild(ta);
-                ta.select();
-                document.execCommand('copy');
-                document.body.removeChild(ta);
-                showToast('Copied to clipboard!');
-            } catch (err) {
-                showToast('Could not copy text.');
-            }
-        }
-
-        /* =========================================================
-           Custom Illustrated SVG Avatar Fallback & Admin Photo Preview
+           Illustrated SVG Avatar & Photo Fallback
            ========================================================= */
         function getIllustratedAvatarSvg() {
             return `
-                <svg viewBox="0 0 180 200" class="w-full h-full max-h-[185px] drop-shadow" xmlns="http://www.w3.org/2000/svg" aria-label="Illustrated Avatar">
-                    <path d="M22 198 C25 152, 52 138, 90 138 C128 138, 155 152, 158 198 Z" fill="#3a3d40" stroke="#222325" stroke-width="4"/>
-                    <polygon points="70,138 90,174 110,138" fill="#f7efe0" stroke="#222325" stroke-width="3"/>
-                    <polygon points="85,152 95,152 98,198 82,198" fill="#387283" stroke="#222325" stroke-width="3"/>
-                    <polygon points="84,145 96,145 94,155 86,155" fill="#2b5966" stroke="#222325" stroke-width="2.5"/>
-                    <rect x="76" y="114" width="28" height="28" rx="10" fill="#d99b6c" stroke="#222325" stroke-width="3.5"/>
-                    <ellipse cx="48" cy="84" rx="8" ry="12" fill="#d99b6c" stroke="#222325" stroke-width="3.5"/>
-                    <ellipse cx="132" cy="84" rx="8" ry="12" fill="#d99b6c" stroke="#222325" stroke-width="3.5"/>
-                    <rect x="52" y="34" width="76" height="88" rx="36" fill="#e5aa7a" stroke="#222325" stroke-width="4"/>
-                    <path d="M48 72 C46 34, 68 18, 96 20 C124 22, 136 42, 132 72 C126 52, 114 44, 92 44 C70 44, 58 54, 48 72 Z" fill="#232220" stroke="#222325" stroke-width="3.5"/>
-                    <rect x="60" y="72" width="26" height="19" rx="6" fill="rgba(255,255,255,0.22)" stroke="#222325" stroke-width="3.2"/>
-                    <rect x="94" y="72" width="26" height="19" rx="6" fill="rgba(255,255,255,0.22)" stroke="#222325" stroke-width="3.2"/>
-                    <line x1="86" y1="81" x2="94" y2="81" stroke="#222325" stroke-width="3.2"/>
-                    <circle cx="73" cy="81" r="3.5" fill="#222325"/>
-                    <circle cx="107" cy="81" r="3.5" fill="#222325"/>
-                    <path d="M62 65 Q73 61 83 65" fill="none" stroke="#222325" stroke-width="3.2" stroke-linecap="round"/>
-                    <path d="M97 65 Q107 61 118 65" fill="none" stroke="#222325" stroke-width="3.2" stroke-linecap="round"/>
-                    <path d="M77 101 Q90 96 103 101" fill="none" stroke="#232220" stroke-width="4.5" stroke-linecap="round"/>
-                    <path d="M82 109 Q90 114 98 109" fill="none" stroke="#222325" stroke-width="2.8" stroke-linecap="round"/>
+                <svg viewBox="0 0 180 200" class="w-full h-[185px] max-w-[165px] drop-shadow-md" aria-hidden="true">
+                    <rect x="4" y="4" width="172" height="192" rx="14" fill="#fbe094" stroke="#222325" stroke-width="4"/>
+                    <path d="M22 196 C26 148, 52 136, 90 136 C128 136, 154 148, 158 196 Z" fill="#3a4042" stroke="#222325" stroke-width="4"/>
+                    <path d="M70 136 L90 176 L110 136 Z" fill="#f7efe0" stroke="#222325" stroke-width="3"/>
+                    <path d="M84 144 L96 144 L93 186 L90 192 L87 186 Z" fill="#2d4c54" stroke="#222325" stroke-width="2.5"/>
+                    <rect x="78" y="114" width="24" height="26" rx="8" fill="#dba074" stroke="#222325" stroke-width="3.5"/>
+                    <ellipse cx="90" cy="84" rx="34" ry="40" fill="#e4ad82" stroke="#222325" stroke-width="3.5"/>
+                    <circle cx="55" cy="88" r="8" fill="#dba074" stroke="#222325" stroke-width="3"/>
+                    <circle cx="125" cy="88" r="8" fill="#dba074" stroke="#222325" stroke-width="3"/>
+                    <path d="M54 78 C50 46, 74 32, 98 34 C122 36, 132 54, 126 78 C122 60, 108 54, 92 56 C74 58, 62 64, 54 78 Z" fill="#242220" stroke="#222325" stroke-width="3"/>
+                    <rect x="63" y="75" width="22" height="16" rx="5" fill="rgba(255,255,255,0.28)" stroke="#222325" stroke-width="3"/>
+                    <rect x="95" y="75" width="22" height="16" rx="5" fill="rgba(255,255,255,0.28)" stroke="#222325" stroke-width="3"/>
+                    <line x1="85" y1="83" x2="95" y2="83" stroke="#222325" stroke-width="3"/>
+                    <circle cx="74" cy="83" r="3.2" fill="#222325"/>
+                    <circle cx="106" cy="83" r="3.2" fill="#222325"/>
+                    <path d="M77 104 Q90 98 103 104 Q90 107 77 104 Z" fill="#242220"/>
+                    <path d="M82 111 Q90 116 98 111" fill="none" stroke="#222325" stroke-width="2.5" stroke-linecap="round"/>
                 </svg>
             `;
         }
 
         function handlePhotoUpload(event) {
-            const file = event.target.files && event.target.files[0];
+            const file = event.target.files?.[0];
             if (!file) return;
-            if (!file.type.startsWith('image/')) {
-                showToast('Please select a valid image file.');
-                return;
-            }
             const reader = new FileReader();
             reader.onload = function(e) {
-                portfolioData.profile.avatarUrl = e.target.result;
-                renderCard();
-                if (!document.getElementById('editorModal').classList.contains('hidden')) {
-                    renderEditorTab();
-                }
-                showToast('Previewing photo! Commit it as prophoto.jpg in your repo.');
+                const img = new Image();
+                img.onload = function() {
+                    const maxSize = 480;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxSize || h > maxSize) {
+                        if (w > h) {
+                            h = Math.round((h * maxSize) / w);
+                            w = maxSize;
+                        } else {
+                            w = Math.round((w * maxSize) / h);
+                            h = maxSize;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    portfolioData.profile.avatarUrl = canvas.toDataURL('image/jpeg', 0.85);
+                    renderCard();
+                    if (!document.getElementById('editorModal').classList.contains('hidden')) {
+                        renderEditorTab();
+                    }
+                    showToast('Photo preview updated!');
+                };
+                img.src = e.target.result;
             };
             reader.readAsDataURL(file);
             event.target.value = '';
@@ -1425,6 +1444,23 @@
             renderCard();
             renderEditorTab();
             showToast('Switched to SVG Avatar.');
+        }
+
+        function handleAvatarFallback(imgEl) {
+            const candidates = ['./prophoto.jpg', './prophoto.JPG', './prophoto.jpeg', './prophoto.png', './Prophoto.jpg'];
+            const currentIndex = Number(imgEl.dataset.fallbackIndex || '0');
+            const currentSrc = imgEl.getAttribute('src') || '';
+
+            for (let i = currentIndex; i < candidates.length; i++) {
+                if (candidates[i] !== currentSrc) {
+                    imgEl.dataset.fallbackIndex = String(i + 1);
+                    imgEl.src = candidates[i];
+                    return;
+                }
+            }
+            if (imgEl.parentElement) {
+                imgEl.parentElement.innerHTML = getIllustratedAvatarSvg();
+            }
         }
 
         /* =========================================================
@@ -1449,8 +1485,9 @@
                     <img
                         src="${escapeHtml(avatarSrc)}"
                         alt="${escapeHtml(profile.name)}"
-                        class="w-full h-[185px] object-cover rounded-lg border-2 border-[#222325]"
-                        onerror="this.parentElement.innerHTML = getIllustratedAvatarSvg()"
+                        data-fallback-index="0"
+                        class="w-full h-[185px] object-cover object-top rounded-lg border-2 border-[#222325]"
+                        onerror="handleAvatarFallback(this)"
                     />
                 `;
             } else {
@@ -1458,67 +1495,34 @@
             }
 
             const topSkillNames = skills.slice(0, 6).map(s => s.name).join(', ');
-            document.getElementById('cardSkillsList').textContent = topSkillNames || 'Skills';
+            document.getElementById('cardSkillsList').textContent = topSkillNames || 'Add skills in portfolio.xlsx';
 
             const topAch = achievements[0];
             document.getElementById('cardTopAchievement').textContent = topAch
                 ? `${topAch.title} — ${topAch.organization}`
-                : 'Achievements';
+                : 'No achievements yet';
 
             const certCount = certifications.length;
-            const firstCert = certifications[0] ? certifications[0].replace(/^Salesforce Certified\s+/i, '') : 'View Credentials';
+            const firstCert = certifications[0] ? certifications[0].replace(/^Salesforce Certified\s*/i, '') : 'Explore credentials';
             document.getElementById('cardCertSummary').textContent = certCount
                 ? `${certCount}x Certified • ${firstCert} & More`
-                : 'Certifications';
+                : 'No certifications listed';
         }
 
         /* =========================================================
-           3D Card Flip & Holographic Tilt
+           3D Detail Showcase Modal (Horizontal Ribbon)
            ========================================================= */
-        function flipCard() {
-            if (!isCardFlipped) {
-                document.getElementById('cardContainer').classList.add('flipped');
-                isCardFlipped = true;
-            }
+        function getSectionTitle(section) {
+            const titles = {
+                from: 'About Me & Contact',
+                experience: 'Work Experience',
+                skills: 'Core Skills & Proficiency',
+                achievements: 'Key Achievements & Awards',
+                certifications: 'Certifications & Education'
+            };
+            return titles[section] || 'Portfolio Details';
         }
 
-        function initialize3DCardTilt() {
-            const card = document.getElementById('cardContainer');
-            const bg3d = document.getElementById('scene3dBg');
-            if (!card) return;
-
-            card.addEventListener('mousemove', (e) => {
-                if (!isCardFlipped) return;
-                const rect = card.getBoundingClientRect();
-                const x = (e.clientX - rect.left) / rect.width;
-                const y = (e.clientY - rect.top) / rect.height;
-
-                const rotateX = (y - 0.5) * -12;
-                const rotateY = (x - 0.5) * 12;
-
-                card.style.transform = `rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg)`;
-                card.style.setProperty('--glare-x', `${(x * 100).toFixed(1)}%`);
-                card.style.setProperty('--glare-y', `${(y * 100).toFixed(1)}%`);
-                card.style.setProperty('--glare-opacity', '0.85');
-            });
-
-            card.addEventListener('mouseleave', () => {
-                card.style.transform = 'rotateX(0deg) rotateY(0deg)';
-                card.style.setProperty('--glare-opacity', '0');
-            });
-
-            // Subtle parallax for floating 3D glass cubes
-            document.addEventListener('mousemove', (e) => {
-                if (!bg3d) return;
-                const nx = (e.clientX / window.innerWidth - 0.5) * 18;
-                const ny = (e.clientY / window.innerHeight - 0.5) * 18;
-                bg3d.style.transform = `translate3d(${(-nx).toFixed(1)}px, ${(-ny).toFixed(1)}px, 0)`;
-            });
-        }
-
-        /* =========================================================
-           3D Horizontal Showcase Modal Builders & Interactions
-           ========================================================= */
         function build3DSlidesForSection(section) {
             const { profile, experience, skills, achievements, certifications, education } = portfolioData;
 
@@ -1530,40 +1534,66 @@
                     </div>`];
                 }
                 return experience.map((exp, idx) => {
-                    const count = (exp.responsibilities || []).length;
+                    const bullets = exp.responsibilities || [];
                     return `
                     <div class="flex flex-col flex-1 relative z-20">
                         <div>
-                            <label class="block text-xs font-semibold text-slate-300 mb-1">Photo Path in Repo (e.g. ./prophoto.jpg)</label>
-                            <input type="text" class="${inputCls}" placeholder="./prophoto.jpg" value="${p.avatarUrl && !p.avatarUrl.startsWith('data:') ? escapeHtml(p.avatarUrl) : './prophoto.jpg'}" oninput="updateProfileField('avatarUrl', this.value)">
+                            <div class="flex items-center justify-between gap-2 mb-2.5">
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-400/15 text-teal-300 border border-teal-400/30">
+                                    Role #${idx + 1}
+                                </span>
+                                <span class="text-[10px] font-semibold text-amber-300 truncate">${escapeHtml(exp.period)}</span>
+                            </div>
+                            <h3 class="text-lg font-bold text-white leading-snug">${escapeHtml(exp.role)}</h3>
+                            <p class="text-xs font-semibold text-teal-300 mt-1">${escapeHtml(exp.company)}</p>
+                        </div>
+
+                        <div class="card-compact-footer">
+                            <span class="text-[11px] text-slate-400">${bullets.length} highlights</span>
+                            <span class="card-compact-pill">Hover</span>
+                        </div>
+
+                        <div class="card-reveal-content flex flex-col flex-1 justify-between">
+                            <div class="slide-scroll-area pr-1">
+                                <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
+                                    ${bullets.map(r => `
+                                        <li class="flex items-start gap-2">
+                                            <span class="text-amber-300 mt-0.5">▸</span>
+                                            <span>${escapeHtml(r)}</span>
+                                        </li>
+                                    `).join('')}
+                                </ul>
+                            </div>
+                            <button
+                                type="button"
+                                onclick="event.stopPropagation(); openInterviewModal('${escapeHtml(exp.role)}', '${escapeHtml(exp.period)}')"
+                                class="mt-3 w-full py-2 px-3 rounded-xl text-xs font-semibold bg-amber-300/15 text-amber-200 border border-amber-300/35 hover:bg-amber-300 hover:text-slate-950 transition cursor-pointer"
+                            >
+                                ✨ Generate AI Interview Questions
+                            </button>
                         </div>
                     </div>
-                `;
+                    `;
                 });
             }
 
             if (section === 'skills') {
-                const cards = [];
-                cards.push(`
+                const slides = [];
+                slides.push(`
                     <div class="flex flex-col flex-1 relative z-20">
                         <div>
-                            <div class="flex items-center justify-between mb-2.5">
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-400/15 text-amber-300 border border-amber-400/30">
-                                    Radar View
-                                </span>
-                                <span class="text-[11px] text-slate-400">${skills.length} Skills</span>
-                            </div>
-                            <h3 class="text-lg font-bold text-white leading-snug">Core Proficiency Map</h3>
-                            <p class="text-xs text-slate-400 mt-1">Visual radar breakdown</p>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-300/15 text-amber-300 border border-amber-300/30">
+                                Visual Radar
+                            </span>
+                            <h3 class="text-lg font-bold text-white mt-2">Proficiency Radar</h3>
+                            <p class="text-xs text-slate-400 mt-1">${skills.length} tracked technical skills</p>
                         </div>
-
                         <div class="card-compact-footer">
-                            <span class="text-lg">📊</span>
-                            <span class="card-compact-pill">Hover to View</span>
+                            <span class="text-[11px] text-slate-400">Interactive Chart</span>
+                            <span class="card-compact-pill">Hover</span>
                         </div>
-
-                        <div class="card-reveal-content flex-1">
-                            <div class="relative h-[255px] w-full">
+                        <div class="card-reveal-content flex-1 flex items-center justify-center">
+                            <div class="w-full h-[235px] relative">
                                 <canvas id="skillsRadarChart"></canvas>
                             </div>
                         </div>
@@ -1572,78 +1602,165 @@
 
                 const grouped = {};
                 skills.forEach(s => {
-                    const cat = s.category || 'General';
+                    const cat = s.category || 'Core Skills';
                     if (!grouped[cat]) grouped[cat] = [];
                     grouped[cat].push(s);
                 });
 
                 Object.entries(grouped).forEach(([cat, items]) => {
-                    const avg = Math.round(items.reduce((sum, s) => sum + (Number(s.score) || 0), 0) / items.length);
-                    cards.push(`
+                    const avg = Math.round(items.reduce((a, b) => a + (Number(b.score) || 0), 0) / items.length);
+                    slides.push(`
                         <div class="flex flex-col flex-1 relative z-20">
                             <div>
-                                <div class="flex items-center justify-between mb-2.5">
+                                <div class="flex items-center justify-between gap-2 mb-2">
                                     <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-400/15 text-teal-300 border border-teal-400/30">
-                                        Category
+                                        Skill Group
                                     </span>
-                                    <span class="text-[11px] font-semibold text-amber-300">${avg}% avg</span>
+                                    <span class="text-[11px] font-bold text-amber-300">Avg ${avg}%</span>
                                 </div>
                                 <h3 class="text-lg font-bold text-white leading-snug">${escapeHtml(cat)}</h3>
-                                <p class="text-xs text-slate-400 mt-1">${items.length} tracked skills</p>
                             </div>
-
                             <div class="card-compact-footer">
-                                <span class="text-[11px] text-slate-400 truncate">${escapeHtml(items[0]?.name || '')}</span>
+                                <span class="text-[11px] text-slate-400">${items.length} skills</span>
                                 <span class="card-compact-pill">Hover</span>
                             </div>
-
-                            <div class="card-reveal-content">
-                                <div class="slide-scroll-area space-y-3 pr-1">
-                                    ${items.map(item => `
-                                        <div>
-                                            <div class="flex justify-between text-xs font-medium mb-1">
-                                                <span class="text-slate-200">${escapeHtml(item.name)}</span>
-                                                <span class="text-teal-300">${Number(item.score) || 0}%</span>
-                                            </div>
-                                            <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
-                                                <div class="h-full rounded-full bg-gradient-to-r from-teal-400 to-amber-300" style="width: ${Math.min(100, Math.max(0, Number(item.score) || 0))}%"></div>
-                                            </div>
+                            <div class="card-reveal-content slide-scroll-area pr-1 space-y-2.5">
+                                ${items.map(item => `
+                                    <div>
+                                        <div class="flex justify-between text-xs mb-1">
+                                            <span class="font-semibold text-slate-200">${escapeHtml(item.name)}</span>
+                                            <span class="text-amber-300 font-bold">${item.score}%</span>
                                         </div>
-                                    `).join('')}
-                                </div>
+                                        <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                                            <div class="h-full rounded-full bg-gradient-to-r from-teal-400 to-amber-300" style="width:${item.score}%"></div>
+                                        </div>
+                                    </div>
+                                `).join('')}
                             </div>
                         </div>
                     `);
                 });
-                return cards;
+
+                return slides;
+            }
+
+            if (section === 'from') {
+                return [
+                    `
+                    <div class="flex flex-col flex-1 relative z-20">
+                        <div>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-400/15 text-teal-300 border border-teal-400/30">
+                                Profile Bio
+                            </span>
+                            <h3 class="text-lg font-bold text-white mt-2">${escapeHtml(profile.name)}</h3>
+                            <p class="text-xs font-semibold text-amber-300 mt-0.5">${escapeHtml(profile.title)}</p>
+                        </div>
+                        <div class="card-compact-footer">
+                            <span class="text-[11px] text-slate-400 truncate">${escapeHtml(profile.location)}</span>
+                            <span class="card-compact-pill">Hover</span>
+                        </div>
+                        <div class="card-reveal-content slide-scroll-area">
+                            <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(profile.summary)}</p>
+                        </div>
+                    </div>
+                    `,
+                    `
+                    <div class="flex flex-col flex-1 relative z-20">
+                        <div>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-300/15 text-amber-300 border border-amber-300/30">
+                                Connect
+                            </span>
+                            <h3 class="text-lg font-bold text-white mt-2">Direct Contact</h3>
+                            <p class="text-xs text-slate-400 mt-0.5">Location, Email &amp; Phone</p>
+                        </div>
+                        <div class="card-compact-footer">
+                            <span class="text-[11px] text-slate-400">3 channels</span>
+                            <span class="card-compact-pill">Hover</span>
+                        </div>
+                        <div class="card-reveal-content space-y-2.5">
+                            <div class="p-2.5 rounded-xl bg-white/5 border border-white/10 text-xs">
+                                <div class="text-slate-400 text-[10px] uppercase">Location</div>
+                                <div class="font-semibold text-white mt-0.5">📍 ${escapeHtml(profile.location)}</div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-white/5 border border-white/10 text-xs flex items-center justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="text-slate-400 text-[10px] uppercase">Email</div>
+                                    <div class="font-semibold text-teal-300 truncate mt-0.5">${escapeHtml(profile.email)}</div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onclick="event.stopPropagation(); copyTextToClipboard('${escapeHtml(profile.email)}', 'Email copied!')"
+                                    class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-teal-400/20 text-teal-200 hover:bg-teal-400 hover:text-slate-950 transition shrink-0 cursor-pointer"
+                                >
+                                    Copy
+                                </button>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-white/5 border border-white/10 text-xs">
+                                <div class="text-slate-400 text-[10px] uppercase">Phone</div>
+                                <div class="font-semibold text-white mt-0.5">📱 ${escapeHtml(profile.phone)}</div>
+                            </div>
+                        </div>
+                    </div>
+                    `,
+                    `
+                    <div class="flex flex-col flex-1 relative z-20">
+                        <div>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-400/15 text-purple-300 border border-purple-400/30">
+                                Snapshot
+                            </span>
+                            <h3 class="text-lg font-bold text-white mt-2">Career Highlights</h3>
+                            <p class="text-xs text-slate-400 mt-0.5">At-a-glance metrics</p>
+                        </div>
+                        <div class="card-compact-footer">
+                            <span class="text-[11px] text-slate-400">${certifications.length} Certs • ${achievements.length} Awards</span>
+                            <span class="card-compact-pill">Hover</span>
+                        </div>
+                        <div class="card-reveal-content grid grid-cols-2 gap-2.5">
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
+                                <div class="text-2xl font-bold text-amber-300">${experience.length}</div>
+                                <div class="text-[11px] text-slate-400 mt-0.5">Roles Held</div>
+                            </div>
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
+                                <div class="text-2xl font-bold text-teal-300">${certifications.length}</div>
+                                <div class="text-[11px] text-slate-400 mt-0.5">Certifications</div>
+                            </div>
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
+                                <div class="text-2xl font-bold text-amber-300">${achievements.length}</div>
+                                <div class="text-[11px] text-slate-400 mt-0.5">Awards</div>
+                            </div>
+                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
+                                <div class="text-2xl font-bold text-teal-300">${skills.length}</div>
+                                <div class="text-[11px] text-slate-400 mt-0.5">Core Skills</div>
+                            </div>
+                        </div>
+                    </div>
+                    `
+                ];
             }
 
             if (section === 'achievements') {
                 if (!achievements.length) {
-                    return [`<div class="flex flex-col items-center justify-center flex-1 text-center text-slate-400">
-                        <div class="text-4xl mb-3">🏆</div>
-                        <p class="text-xs">No achievements listed yet.</p>
-                    </div>`];
+                    return [`<div class="text-center text-slate-400 text-xs my-auto">No achievements added yet.</div>`];
                 }
                 return achievements.map((ach, idx) => `
-                    <div class="flex flex-col flex-1 items-center text-center relative z-20 pt-2">
-                        <div class="w-14 h-14 rounded-2xl bg-amber-400/15 border border-amber-300/35 flex items-center justify-center text-3xl mb-3 shadow-lg">
-                            ${escapeHtml(ach.icon || '🏆')}
+                    <div class="flex flex-col flex-1 relative z-20">
+                        <div>
+                            <div class="flex items-center justify-between mb-2.5">
+                                <span class="text-3xl">${escapeHtml(ach.icon || '🏆')}</span>
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-300/15 text-amber-300 border border-amber-300/30">
+                                    Award #${idx + 1}
+                                </span>
+                            </div>
+                            <h3 class="text-base font-bold text-white leading-snug">${escapeHtml(ach.title)}</h3>
+                            <p class="text-xs font-semibold text-teal-300 mt-1">${escapeHtml(ach.organization)}</p>
                         </div>
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-400/15 text-teal-300 mb-2">
-                            Award #${idx + 1}
-                        </span>
-                        <h3 class="text-base sm:text-lg font-bold text-white leading-snug">${escapeHtml(ach.title)}</h3>
-
-                        <div class="card-compact-footer w-full justify-center">
-                            <span class="card-compact-pill">${escapeHtml(ach.organization)}</span>
+                        <div class="card-compact-footer">
+                            <span class="text-[11px] text-slate-400 truncate">${escapeHtml(ach.period)}</span>
+                            <span class="card-compact-pill">Hover</span>
                         </div>
-
-                        <div class="card-reveal-content w-full">
-                            <div class="mt-3 p-4 rounded-xl bg-white/5 border border-white/10 space-y-1.5">
-                                <p class="text-sm font-semibold text-amber-300">${escapeHtml(ach.organization)}</p>
-                                <p class="text-xs text-slate-300">${escapeHtml(ach.period)}</p>
-                                <p class="text-[11px] text-teal-300 pt-1">Recognized for high-impact delivery &amp; innovation</p>
+                        <div class="card-reveal-content space-y-3">
+                            <div class="p-3 rounded-xl bg-amber-300/10 border border-amber-300/25 text-xs text-amber-100">
+                                Recognized by <strong>${escapeHtml(ach.organization)}</strong> during <strong>${escapeHtml(ach.period)}</strong> for delivering high-impact Salesforce solutions and PoCs.
                             </div>
                         </div>
                     </div>
@@ -1651,328 +1768,91 @@
             }
 
             if (section === 'certifications') {
-                const cards = certifications.map((cert, idx) => `
+                const slides = certifications.map((cert, idx) => `
                     <div class="flex flex-col flex-1 relative z-20">
                         <div>
-                            <div class="flex items-center justify-between mb-3">
-                                <span class="w-10 h-10 rounded-xl bg-teal-400/15 border border-teal-300/30 flex items-center justify-center text-lg">✅</span>
-                                <span class="text-xs font-semibold text-slate-400">#${idx + 1}</span>
+                            <div class="flex items-center justify-between mb-2.5">
+                                <span class="text-2xl">✅</span>
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-400/15 text-teal-300 border border-teal-400/30">
+                                    Cert #${idx + 1}
+                                </span>
                             </div>
-                            <span class="text-[10px] uppercase tracking-wider font-bold text-teal-300">Verified Credential</span>
-                            <h3 class="text-sm sm:text-base font-bold text-white mt-1 leading-snug">${escapeHtml(cert)}</h3>
+                            <h3 class="text-base font-bold text-white leading-snug">${escapeHtml(cert)}</h3>
                         </div>
-
                         <div class="card-compact-footer">
-                            <span class="text-[11px] text-amber-300 font-medium">Active</span>
+                            <span class="text-[11px] text-slate-400">Verified Credential</span>
                             <span class="card-compact-pill">Hover</span>
                         </div>
-
                         <div class="card-reveal-content">
-                            <div class="mt-4 p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
-                                <div class="flex items-center justify-between text-xs">
-                                    <span class="text-slate-400">Status</span>
-                                    <span class="text-emerald-300 font-semibold">● Active &amp; Verified</span>
-                                </div>
-                                <div class="flex items-center justify-between text-xs">
-                                    <span class="text-slate-400">Credential Holder</span>
-                                    <span class="text-slate-200 font-medium">${escapeHtml(profile.name)}</span>
-                                </div>
-                                <div class="flex items-center justify-between text-xs">
-                                    <span class="text-slate-400">Badge #</span>
-                                    <span class="text-amber-300 font-semibold">${idx + 1} of ${certifications.length}</span>
-                                </div>
+                            <div class="p-3 rounded-xl bg-teal-400/10 border border-teal-400/25 text-xs text-slate-200 leading-relaxed">
+                                Official certification validating hands-on expertise in <strong>${escapeHtml(cert)}</strong>.
                             </div>
                         </div>
                     </div>
                 `);
 
                 education.forEach(edu => {
-                    cards.push(`
+                    slides.push(`
                         <div class="flex flex-col flex-1 relative z-20">
                             <div>
-                                <div class="flex items-center justify-between mb-3">
-                                    <span class="w-10 h-10 rounded-xl bg-amber-400/15 border border-amber-300/30 flex items-center justify-center text-lg">🎓</span>
-                                    <span class="text-[10px] font-semibold text-amber-300">${escapeHtml(edu.period)}</span>
+                                <div class="flex items-center justify-between mb-2.5">
+                                    <span class="text-2xl">🎓</span>
+                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-300/15 text-amber-300 border border-amber-300/30">
+                                        Education
+                                    </span>
                                 </div>
-                                <span class="text-[10px] uppercase tracking-wider font-bold text-amber-300">Education</span>
-                                <h3 class="text-base font-bold text-white mt-1 leading-snug">${escapeHtml(edu.degree)}</h3>
+                                <h3 class="text-base font-bold text-white leading-snug">${escapeHtml(edu.degree)}</h3>
+                                <p class="text-xs font-semibold text-teal-300 mt-1">${escapeHtml(edu.institution)}</p>
                             </div>
-
                             <div class="card-compact-footer">
-                                <span class="text-[11px] text-slate-400 truncate">${escapeHtml(edu.institution.split(',')[0])}</span>
+                                <span class="text-[11px] text-slate-400">${escapeHtml(edu.period)}</span>
                                 <span class="card-compact-pill">Hover</span>
                             </div>
-
                             <div class="card-reveal-content">
-                                <div class="mt-4 p-4 rounded-xl bg-white/5 border border-white/10 space-y-1.5">
-                                    <div class="text-xs text-slate-400">Institution</div>
-                                    <div class="text-sm font-semibold text-white">${escapeHtml(edu.institution)}</div>
-                                    <div class="text-xs text-teal-300 pt-1">${escapeHtml(edu.period)} • Academic Degree</div>
+                                <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300">
+                                    Completed <strong>${escapeHtml(edu.degree)}</strong> at <strong>${escapeHtml(edu.institution)}</strong> (${escapeHtml(edu.period)}).
                                 </div>
                             </div>
                         </div>
                     `);
                 });
 
-                return cards.length ? cards : [`<div class="text-center text-slate-400 py-8">No certifications listed yet.</div>`];
+                return slides;
             }
 
-            // Default: 'from' (About Me)
-            return [
-                `
-                <div class="flex flex-col flex-1 relative z-20">
-                    <div>
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-400/15 text-teal-300 border border-teal-400/30">
-                            Profile Bio
-                        </span>
-                        <h3 class="text-xl font-bold text-white mt-3">${escapeHtml(profile.name)}</h3>
-                        <p class="text-xs sm:text-sm font-semibold text-amber-300 mt-0.5">${escapeHtml(profile.title)}</p>
-                    </div>
-
-                    <div class="card-compact-footer">
-                        <span class="text-[11px] text-slate-400 truncate">📍 ${escapeHtml(profile.location.split(',')[0])}</span>
-                        <span class="card-compact-pill">Hover</span>
-                    </div>
-
-                    <div class="card-reveal-content flex flex-col flex-1 justify-between">
-                        <p class="text-sm text-slate-300 leading-relaxed mt-2">${escapeHtml(profile.summary)}</p>
-                        <div class="mt-5 pt-3 border-t border-white/10 text-xs text-slate-400">
-                            📍 ${escapeHtml(profile.location)}
-                        </div>
-                    </div>
-                </div>
-                `,
-                `
-                <div class="flex flex-col flex-1 relative z-20">
-                    <div>
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-400/15 text-amber-300 border border-amber-400/30">
-                            Direct Contact
-                        </span>
-                        <h3 class="text-xl font-bold text-white mt-3">Get in Touch</h3>
-                        <p class="text-xs text-slate-400 mt-1">Email &amp; phone details</p>
-                    </div>
-
-                    <div class="card-compact-footer">
-                        <span class="text-base">📧</span>
-                        <span class="card-compact-pill">Hover</span>
-                    </div>
-
-                    <div class="card-reveal-content flex flex-col flex-1 justify-between">
-                        <div class="space-y-3 text-sm mt-2">
-                            <div class="p-3 rounded-xl bg-white/5 border border-white/10">
-                                <div class="text-[10px] uppercase tracking-wider text-slate-400">Email</div>
-                                <div class="text-teal-300 font-medium break-all mt-0.5">${escapeHtml(profile.email)}</div>
-                            </div>
-                            <div class="p-3 rounded-xl bg-white/5 border border-white/10">
-                                <div class="text-[10px] uppercase tracking-wider text-slate-400">Phone</div>
-                                <div class="text-slate-200 font-medium mt-0.5">${escapeHtml(profile.phone)}</div>
-                            </div>
-                        </div>
-                        <button
-                            type="button"
-                            onclick="copyTextToClipboard('${escapeHtml(profile.email)}')"
-                            class="mt-4 w-full py-2 px-3 rounded-xl text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 transition cursor-pointer"
-                        >
-                            📋 Copy Email Address
-                        </button>
-                    </div>
-                </div>
-                `,
-                `
-                <div class="flex flex-col flex-1 relative z-20">
-                    <div>
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-400/15 text-teal-300 border border-teal-400/30">
-                            Portfolio Snapshot
-                        </span>
-                        <h3 class="text-xl font-bold text-white mt-3">At a Glance</h3>
-                        <p class="text-xs text-slate-400 mt-1">Key career metrics</p>
-                    </div>
-
-                    <div class="card-compact-footer">
-                        <span class="text-[11px] text-amber-300 font-semibold">${certifications.length}x Certified</span>
-                        <span class="card-compact-pill">Hover</span>
-                    </div>
-
-                    <div class="card-reveal-content">
-                        <div class="grid grid-cols-2 gap-3 mt-2">
-                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
-                                <div class="text-2xl font-bold text-amber-300">${experience.length}</div>
-                                <div class="text-[11px] text-slate-400 mt-0.5">Roles</div>
-                            </div>
-                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
-                                <div class="text-2xl font-bold text-teal-300">${certifications.length}</div>
-                                <div class="text-[11px] text-slate-400 mt-0.5">Certifications</div>
-                            </div>
-                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
-                                <div class="text-2xl font-bold text-teal-300">${skills.length}</div>
-                                <div class="text-[11px] text-slate-400 mt-0.5">Core Skills</div>
-                            </div>
-                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
-                                <div class="text-2xl font-bold text-amber-300">${achievements.length}</div>
-                                <div class="text-[11px] text-slate-400 mt-0.5">Awards</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                `
-            ];
+            return [];
         }
 
         function openDetailModal(section) {
             activeDetailSection = section;
             const modal = document.getElementById('detailModal');
-            const titleEl = document.getElementById('modalTitle');
-            const contentEl = document.getElementById('modalContent');
+            document.getElementById('modalTitle').textContent = getSectionTitle(section);
 
-            const titles = {
-                from: '👤 About Me & Contact',
-                experience: '💼 Work Experience',
-                skills: '⚡ Core Skills & Proficiency',
-                achievements: '🏆 Key Achievements',
-                certifications: '✅ Certifications & Education'
-            };
-
-            titleEl.textContent = titles[section] || 'Portfolio Details';
-
-            const slidesHtml = build3DSlidesForSection(section);
-
-            contentEl.innerHTML = `
-                <div class="gallery-3d-viewport" id="gallery3dViewport">
-                    <div class="gallery-scroll-edge edge-left" id="edgeLeft" aria-hidden="true">‹</div>
-                    <div class="gallery-3d-track" id="gallery3dTrack">
-                        ${slidesHtml.map((html) => `
-                            <div class="card-3d-item">
-                                <div class="card-3d-slide-glare" aria-hidden="true"></div>
+            const slides = build3DSlidesForSection(section);
+            const modalContent = document.getElementById('modalContent');
+            modalContent.innerHTML = `
+                <div class="gallery-3d-viewport" id="galleryViewport">
+                    <div class="gallery-scroll-edge edge-left" id="edgeLeft">‹</div>
+                    <div class="gallery-scroll-edge edge-right" id="edgeRight">›</div>
+                    <div class="gallery-3d-track" id="galleryTrack">
+                        ${slides.map((html, i) => `
+                            <div class="card-3d-item" data-index="${i}">
+                                <div class="card-3d-slide-glare"></div>
                                 ${html}
                             </div>
                         `).join('')}
                     </div>
-                    <div class="gallery-scroll-edge edge-right" id="edgeRight" aria-hidden="true">›</div>
                 </div>
             `;
 
             modal.classList.remove('hidden');
             document.body.style.overflow = 'hidden';
 
-            attach3DGalleryInteractions();
+            setup3DGalleryInteractions();
 
             if (section === 'skills') {
-                setTimeout(() => renderSkillsRadarChart(), 140);
+                setTimeout(initializeSkillsChart, 120);
             }
-        }
-
-        function attach3DGalleryInteractions() {
-            const viewport = document.getElementById('gallery3dViewport');
-            const track = document.getElementById('gallery3dTrack');
-            const edgeLeft = document.getElementById('edgeLeft');
-            const edgeRight = document.getElementById('edgeRight');
-            if (!viewport || !track) return;
-
-            let targetVelocity = 0;
-            let currentVelocity = 0;
-
-            if (galleryScrollRaf) {
-                cancelAnimationFrame(galleryScrollRaf);
-                galleryScrollRaf = null;
-            }
-
-            // Cursor-driven horizontal scrolling with gentle acceleration curve
-            viewport.addEventListener('mousemove', (e) => {
-                const rect = viewport.getBoundingClientRect();
-                const normX = (e.clientX - rect.left) / rect.width;
-
-                if (normX > 0.66) {
-                    const ratio = (normX - 0.66) / 0.34;
-                    targetVelocity = Math.pow(ratio, 1.8) * 14;
-                } else if (normX < 0.34) {
-                    const ratio = (0.34 - normX) / 0.34;
-                    targetVelocity = -Math.pow(ratio, 1.8) * 14;
-                } else {
-                    targetVelocity = 0;
-                }
-
-                if (edgeLeft) edgeLeft.classList.toggle('active', targetVelocity < -0.5);
-                if (edgeRight) edgeRight.classList.toggle('active', targetVelocity > 0.5);
-            });
-
-            viewport.addEventListener('mouseleave', () => {
-                targetVelocity = 0;
-                if (edgeLeft) edgeLeft.classList.remove('active');
-                if (edgeRight) edgeRight.classList.remove('active');
-            });
-
-            // Smooth vertical wheel -> horizontal scroll
-            track.addEventListener('wheel', (e) => {
-                if (e.target.closest('.slide-scroll-area')) return;
-                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-                    e.preventDefault();
-                    track.scrollLeft += e.deltaY * 1.1;
-                }
-            }, { passive: false });
-
-            function stepHorizontalScroll() {
-                currentVelocity += (targetVelocity - currentVelocity) * 0.1;
-                if (Math.abs(currentVelocity) > 0.08) {
-                    track.scrollLeft += currentVelocity;
-                }
-                galleryScrollRaf = requestAnimationFrame(stepHorizontalScroll);
-            }
-            galleryScrollRaf = requestAnimationFrame(stepHorizontalScroll);
-
-            // Card click-to-expand + smooth 3D hover tilt & glare
-            const cards = track.querySelectorAll('.card-3d-item');
-            cards.forEach((card) => {
-                card.addEventListener('click', (e) => {
-                    if (e.target.closest('button')) return;
-
-                    const wasExpanded = card.classList.contains('is-expanded');
-                    cards.forEach(c => c.classList.remove('is-expanded'));
-
-                    if (!wasExpanded) {
-                        card.classList.add('is-expanded');
-                        track.classList.add('has-expanded');
-                        card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-                    } else {
-                        track.classList.remove('has-expanded');
-                    }
-
-                    if (skillsChart) {
-                        setTimeout(() => skillsChart && skillsChart.resize(), 420);
-                    }
-                });
-
-                card.addEventListener('mouseenter', () => {
-                    // Minimize any previously expanded card when hovering a different card
-                    if (!card.classList.contains('is-expanded')) {
-                        cards.forEach(c => c.classList.remove('is-expanded'));
-                        track.classList.remove('has-expanded');
-                    }
-                    card.classList.add('is-tilting');
-                    if (skillsChart && card.querySelector('#skillsRadarChart')) {
-                        setTimeout(() => skillsChart && skillsChart.resize(), 420);
-                    }
-                });
-
-                card.addEventListener('mousemove', (e) => {
-                    const rect = card.getBoundingClientRect();
-                    const relX = (e.clientX - rect.left) / rect.width;
-                    const relY = (e.clientY - rect.top) / rect.height;
-
-                    const rx = (relY - 0.5) * -8;
-                    const ry = (relX - 0.5) * 8;
-
-                    card.style.transform = `perspective(1000px) translateY(-6px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
-                    card.style.setProperty('--slide-glare-x', `${(relX * 100).toFixed(1)}%`);
-                    card.style.setProperty('--slide-glare-y', `${(relY * 100).toFixed(1)}%`);
-                    card.style.setProperty('--slide-glare-opacity', '1');
-                });
-
-                card.addEventListener('mouseleave', () => {
-                    card.classList.remove('is-tilting');
-                    card.style.transform = '';
-                    card.style.setProperty('--slide-glare-opacity', '0');
-                });
-            });
         }
 
         function closeDetailModal() {
@@ -1989,23 +1869,118 @@
             }
         }
 
-        function openEditorFromDetail() {
-            const tabMap = {
-                from: 'profile',
-                experience: 'experience',
-                skills: 'skills',
-                achievements: 'achievements',
-                certifications: 'certifications'
-            };
-            const targetTab = tabMap[activeDetailSection] || 'profile';
-            closeDetailModal();
-            openEditorModal(targetTab);
+        function setup3DGalleryInteractions() {
+            const viewport = document.getElementById('galleryViewport');
+            const track = document.getElementById('galleryTrack');
+            const edgeLeft = document.getElementById('edgeLeft');
+            const edgeRight = document.getElementById('edgeRight');
+            if (!viewport || !track) return;
+
+            let targetVelocity = 0;
+            let currentVelocity = 0;
+
+            function tickScroll() {
+                currentVelocity += (targetVelocity - currentVelocity) * 0.12;
+                if (Math.abs(currentVelocity) > 0.08) {
+                    track.scrollLeft += currentVelocity;
+                }
+                galleryScrollRaf = requestAnimationFrame(tickScroll);
+            }
+            if (galleryScrollRaf) cancelAnimationFrame(galleryScrollRaf);
+            galleryScrollRaf = requestAnimationFrame(tickScroll);
+
+            viewport.addEventListener('mousemove', (e) => {
+                const rect = viewport.getBoundingClientRect();
+                const ratio = (e.clientX - rect.left) / rect.width;
+                const canScroll = track.scrollWidth > track.clientWidth + 4;
+
+                if (!canScroll) {
+                    targetVelocity = 0;
+                    edgeLeft?.classList.remove('active');
+                    edgeRight?.classList.remove('active');
+                    return;
+                }
+
+                if (ratio < 0.24) {
+                    const strength = (0.24 - ratio) / 0.24;
+                    targetVelocity = -11 * strength;
+                    edgeLeft?.classList.toggle('active', track.scrollLeft > 4);
+                    edgeRight?.classList.remove('active');
+                } else if (ratio > 0.76) {
+                    const strength = (ratio - 0.76) / 0.24;
+                    targetVelocity = 11 * strength;
+                    edgeRight?.classList.toggle('active', track.scrollLeft < track.scrollWidth - track.clientWidth - 4);
+                    edgeLeft?.classList.remove('active');
+                } else {
+                    targetVelocity = 0;
+                    edgeLeft?.classList.remove('active');
+                    edgeRight?.classList.remove('active');
+                }
+            });
+
+            viewport.addEventListener('mouseleave', () => {
+                targetVelocity = 0;
+                edgeLeft?.classList.remove('active');
+                edgeRight?.classList.remove('active');
+            });
+
+            // Horizontal wheel scrolling
+            track.addEventListener('wheel', (e) => {
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                    e.preventDefault();
+                    track.scrollLeft += e.deltaY * 1.1;
+                }
+            }, { passive: false });
+
+            // Card hover & click expansion + 3D tilt (hovering another card minimizes older expanded card)
+            const cards = track.querySelectorAll('.card-3d-item');
+            cards.forEach(card => {
+                card.addEventListener('mouseenter', () => {
+                    cards.forEach(other => {
+                        if (other !== card && other.classList.contains('is-expanded')) {
+                            other.classList.remove('is-expanded');
+                        }
+                    });
+                    const anyExpanded = Array.from(cards).some(c => c.classList.contains('is-expanded'));
+                    track.classList.toggle('has-expanded', anyExpanded);
+                });
+
+                card.addEventListener('click', () => {
+                    const alreadyExpanded = card.classList.contains('is-expanded');
+                    cards.forEach(c => c.classList.remove('is-expanded'));
+                    if (!alreadyExpanded) {
+                        card.classList.add('is-expanded');
+                        track.classList.add('has-expanded');
+                    } else {
+                        track.classList.remove('has-expanded');
+                    }
+                });
+
+                card.addEventListener('mousemove', (e) => {
+                    const rect = card.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const y = e.clientY - rect.top;
+                    const rx = ((y - rect.height / 2) / (rect.height / 2)) * -7;
+                    const ry = ((x - rect.width / 2) / (rect.width / 2)) * 7;
+
+                    card.classList.add('is-tilting');
+                    card.style.transform = `perspective(1000px) translateY(-6px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+                    card.style.setProperty('--slide-glare-x', `${(x / rect.width) * 100}%`);
+                    card.style.setProperty('--slide-glare-y', `${(y / rect.height) * 100}%`);
+                    card.style.setProperty('--slide-glare-opacity', '1');
+                });
+
+                card.addEventListener('mouseleave', () => {
+                    card.classList.remove('is-tilting');
+                    card.style.transform = 'perspective(1000px) translateY(0px) rotateX(0deg) rotateY(0deg)';
+                    card.style.setProperty('--slide-glare-opacity', '0');
+                });
+            });
         }
 
-        function renderSkillsRadarChart() {
+        function initializeSkillsChart() {
             const canvas = document.getElementById('skillsRadarChart');
             if (!canvas || typeof Chart === 'undefined') return;
-
             if (skillsChart) {
                 skillsChart.destroy();
                 skillsChart = null;
@@ -2018,8 +1993,8 @@
                     labels: topSkills.map(s => s.name),
                     datasets: [{
                         label: 'Proficiency',
-                        data: topSkills.map(s => Number(s.score) || 0),
-                        backgroundColor: 'rgba(50, 184, 198, 0.25)',
+                        data: topSkills.map(s => s.score),
+                        backgroundColor: 'rgba(50, 184, 198, 0.24)',
                         borderColor: '#32b8c6',
                         borderWidth: 2,
                         pointBackgroundColor: '#f4c553',
@@ -2036,11 +2011,11 @@
                             beginAtZero: true,
                             max: 100,
                             ticks: { display: false, stepSize: 25 },
-                            grid: { color: 'rgba(255, 255, 255, 0.12)' },
-                            angleLines: { color: 'rgba(255, 255, 255, 0.12)' },
+                            grid: { color: 'rgba(255, 255, 255, 0.14)' },
+                            angleLines: { color: 'rgba(255, 255, 255, 0.14)' },
                             pointLabels: {
-                                color: '#cbd5e1',
-                                font: { size: 11, weight: '500' }
+                                color: '#e2e8f0',
+                                font: { size: 10, weight: '600' }
                             }
                         }
                     }
@@ -2067,55 +2042,53 @@
             const btn = document.getElementById('generateBtn');
             btn.disabled = true;
             btn.textContent = 'Generating...';
+            container.innerHTML = `<div class="py-8 text-center text-xs text-slate-400">Generating tailored interview questions...</div>`;
 
-            container.innerHTML = `
-                <div class="flex flex-col items-center justify-center py-8 text-slate-400 text-sm">
-                    <div class="w-7 h-7 border-2 border-white/20 border-t-teal-400 rounded-full animate-spin mb-3"></div>
-                    Tailoring questions for this role...
-                </div>
-            `;
-
-            const questionBank = [
+            const sets = [
                 [
-                    { cat: "Technical Architecture", q: "How do you decide between Flows, Apex Triggers, and Omnistudio for complex enterprise automation?" },
-                    { cat: "Gen AI & Agentforce", q: "Walk through a Generative AI or Agentforce PoC you built—how did you handle prompt grounding and data security?" },
-                    { cat: "Performance", q: "How do you optimize Lightning Web Components and SOQL queries to stay safely within Salesforce governor limits?" },
-                    { cat: "Client Delivery", q: "Tell us about a time you presented a technical demo to non-technical stakeholders and won buy-in." }
+                    { cat: 'Architecture & LWC', q: 'How do you structure Lightning Web Components for large-scale reuse and optimal wire-service caching?' },
+                    { cat: 'Apex & Governor Limits', q: 'Walk through a bulkified Apex Trigger pattern you built to prevent SOQL/DML limit exceptions.' },
+                    { cat: 'Agentforce & Gen AI', q: 'Describe an Agentforce or Einstein Copilot PoC you delivered and how you ensured prompt grounding and data security.' },
+                    { cat: 'Integration', q: 'When would you choose Platform Events vs. Named Credentials REST callouts for external system sync?' }
                 ],
                 [
-                    { cat: "Integrations", q: "What patterns do you prefer when integrating Salesforce with external AI or REST services asynchronously?" },
-                    { cat: "Testing & Quality", q: "What is your strategy for writing resilient Apex test classes and mocking external callouts?" },
-                    { cat: "Frontend & React", q: "How do your skills in React and modern JavaScript carry over when architecting modular LWC apps?" },
-                    { cat: "Leadership", q: "Describe a tricky production defect or deployment bottleneck you resolved under tight timelines." }
+                    { cat: 'Omnistudio & Flows', q: 'How do you decide between Salesforce Flow, Omnistudio FlexCards/OmniScripts, and custom LWC?' },
+                    { cat: 'Testing & CI/CD', q: 'What strategies do you use to write meaningful Apex test classes that verify business logic beyond code coverage?' },
+                    { cat: 'React & Experience Cloud', q: 'Share your experience building customer-facing UIs with React alongside Salesforce APIs.' },
+                    { cat: 'Client Delivery', q: 'Tell us about a time you turned a client ambiguity into a working PoC demo that won stakeholder buy-in.' }
                 ]
             ];
 
             setTimeout(() => {
-                const set = questionBank[Math.floor(Math.random() * questionBank.length)];
-                container.innerHTML = set.map(item => `
-                    <div class="p-4 rounded-xl bg-white/5 border-l-4 border-teal-400">
-                        <div class="text-xs font-bold uppercase tracking-wider text-amber-300 mb-1">${escapeHtml(item.cat)}</div>
-                        <p class="text-sm text-slate-200 leading-relaxed">${escapeHtml(item.q)}</p>
+                const chosen = sets[Math.floor(Math.random() * sets.length)];
+                container.innerHTML = chosen.map(item => `
+                    <div class="p-3.5 rounded-xl bg-white/5 border border-white/10">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-1">${escapeHtml(item.cat)}</div>
+                        <p class="text-xs text-slate-200 leading-relaxed m-0">${escapeHtml(item.q)}</p>
                     </div>
                 `).join('');
                 btn.disabled = false;
                 btn.textContent = 'Generate New Questions';
-            }, 650);
+            }, 450);
         }
 
         /* =========================================================
-           Admin-Only Portfolio Data Manager (?admin=true)
+           Admin Live Data Editor & Excel Export/Import
            ========================================================= */
         function openEditorModal(tab = 'profile') {
             currentEditorTab = tab;
             document.getElementById('editorModal').classList.remove('hidden');
-            document.body.style.overflow = 'hidden';
             switchEditorTab(tab);
+        }
+
+        function openEditorFromDetail() {
+            const map = { from: 'profile', experience: 'experience', skills: 'skills', achievements: 'achievements', certifications: 'certifications' };
+            closeDetailModal();
+            openEditorModal(map[activeDetailSection] || 'profile');
         }
 
         function closeEditorModal() {
             document.getElementById('editorModal').classList.add('hidden');
-            document.body.style.overflow = '';
             renderCard();
         }
 
@@ -2129,18 +2102,27 @@
 
         function renderEditorTab() {
             const body = document.getElementById('editorBody');
-            const inputCls = "w-full px-3 py-2 rounded-lg bg-slate-900/90 border border-white/15 text-sm text-white focus:outline-none focus:border-teal-400";
+            const inputCls = 'w-full px-3 py-2 rounded-xl bg-white/5 border border-white/15 text-xs text-white focus:outline-none focus:border-teal-400';
 
             if (currentEditorTab === 'profile') {
                 const p = portfolioData.profile;
                 body.innerHTML = `
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/10">
+                        <label class="px-3 py-2 rounded-lg text-xs font-semibold bg-teal-400/20 text-teal-200 hover:bg-teal-400/30 cursor-pointer">
+                            📷 Upload Local Photo
+                            <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event)">
+                        </label>
+                        <button type="button" onclick="resetToSvgAvatar()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-white/10 text-slate-200 hover:bg-white/20 cursor-pointer">
+                            Use SVG Avatar
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
                             <input type="text" class="${inputCls}" value="${escapeHtml(p.name)}" oninput="updateProfileField('name', this.value)">
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-slate-300 mb-1">Role / Headline</label>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">Role / Title</label>
                             <input type="text" class="${inputCls}" value="${escapeHtml(p.title)}" oninput="updateProfileField('title', this.value)">
                         </div>
                         <div>
@@ -2156,145 +2138,116 @@
                             <input type="text" class="${inputCls}" value="${escapeHtml(p.phone)}" oninput="updateProfileField('phone', this.value)">
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-slate-300 mb-1">Photo Path in Repo (e.g. ./photo.jpg)</label>
-                            <input type="text" class="${inputCls}" placeholder="./photo.jpg" value="${p.avatarUrl && !p.avatarUrl.startsWith('data:') ? escapeHtml(p.avatarUrl) : './photo.jpg'}" oninput="updateProfileField('avatarUrl', this.value)">
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">Photo Path in Repo (e.g. ./prophoto.jpg)</label>
+                            <input type="text" class="${inputCls}" placeholder="./prophoto.jpg" value="${p.avatarUrl && !p.avatarUrl.startsWith('data:') ? escapeHtml(p.avatarUrl) : './prophoto.jpg'}" oninput="updateProfileField('avatarUrl', this.value)">
                         </div>
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-1">Bio Summary</label>
-                        <textarea rows="3" class="${inputCls}" oninput="updateProfileField('summary', this.value)">${escapeHtml(p.summary)}</textarea>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">About Summary</label>
+                        <textarea rows="4" class="${inputCls}" oninput="updateProfileField('summary', this.value)">${escapeHtml(p.summary)}</textarea>
                     </div>
                 `;
-                return;
-            }
-
-            if (currentEditorTab === 'experience') {
+            } else if (currentEditorTab === 'experience') {
                 body.innerHTML = `
-                    <div class="flex justify-between items-center">
-                        <p class="text-xs text-slate-400">Each role becomes its own interactive 3D card.</p>
-                        <button type="button" onclick="addExperience()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 cursor-pointer">+ Add Role</button>
+                    <div class="space-y-3">
+                        ${portfolioData.experience.map((exp, i) => `
+                            <div class="p-3.5 rounded-xl bg-white/5 border border-white/10 space-y-2.5">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-xs font-bold text-amber-300">Role #${i + 1}</span>
+                                    <button type="button" onclick="removeArrayItem('experience', ${i})" class="text-xs text-red-300 hover:text-red-200 cursor-pointer">Remove</button>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <input type="text" class="${inputCls}" placeholder="Role" value="${escapeHtml(exp.role)}" oninput="updateExpField(${i}, 'role', this.value)">
+                                    <input type="text" class="${inputCls}" placeholder="Company" value="${escapeHtml(exp.company)}" oninput="updateExpField(${i}, 'company', this.value)">
+                                    <input type="text" class="${inputCls}" placeholder="Period" value="${escapeHtml(exp.period)}" oninput="updateExpField(${i}, 'period', this.value)">
+                                </div>
+                                <textarea rows="3" class="${inputCls}" placeholder="One responsibility per line" oninput="updateExpBullets(${i}, this.value)">${escapeHtml((exp.responsibilities || []).join('\n'))}</textarea>
+                            </div>
+                        `).join('')}
                     </div>
-                    ${portfolioData.experience.map((exp, i) => `
-                        <div class="p-4 rounded-xl bg-white/5 border border-white/10 space-y-3">
-                            <div class="flex justify-between items-center">
-                                <span class="text-xs font-bold text-amber-300">Role #${i + 1}</span>
-                                <button type="button" onclick="deleteExperience(${i})" class="text-xs text-red-400 hover:text-red-300 cursor-pointer">Delete</button>
-                            </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <input type="text" class="${inputCls}" placeholder="Role Title" value="${escapeHtml(exp.role)}" oninput="updateExperience(${i}, 'role', this.value)">
-                                <input type="text" class="${inputCls}" placeholder="Company" value="${escapeHtml(exp.company)}" oninput="updateExperience(${i}, 'company', this.value)">
-                                <input type="text" class="${inputCls}" placeholder="Period" value="${escapeHtml(exp.period)}" oninput="updateExperience(${i}, 'period', this.value)">
-                            </div>
-                            <div>
-                                <label class="block text-[11px] text-slate-400 mb-1">Responsibilities (one per line)</label>
-                                <textarea rows="3" class="${inputCls}" oninput="updateExperienceBullets(${i}, this.value)">${escapeHtml((exp.responsibilities || []).join('\n'))}</textarea>
-                            </div>
-                        </div>
-                    `).join('')}
+                    <button type="button" onclick="addExperienceItem()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-teal-400/20 text-teal-200 border border-teal-400/30 hover:bg-teal-400/30 cursor-pointer">
+                        + Add Role
+                    </button>
                 `;
-                return;
-            }
-
-            if (currentEditorTab === 'skills') {
+            } else if (currentEditorTab === 'skills') {
                 body.innerHTML = `
-                    <div class="flex justify-between items-center">
-                        <p class="text-xs text-slate-400">Skills power both the card preview and the 3D Radar Chart.</p>
-                        <button type="button" onclick="addSkill()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 cursor-pointer">+ Add Skill</button>
-                    </div>
                     <div class="space-y-2.5">
                         ${portfolioData.skills.map((s, i) => `
-                            <div class="p-3 rounded-xl bg-white/5 border border-white/10 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-                                <input type="text" class="${inputCls} sm:col-span-4" placeholder="Skill Name" value="${escapeHtml(s.name)}" oninput="updateSkill(${i}, 'name', this.value)">
-                                <input type="text" class="${inputCls} sm:col-span-4" placeholder="Category" value="${escapeHtml(s.category)}" oninput="updateSkill(${i}, 'category', this.value)">
-                                <div class="sm:col-span-3 flex items-center gap-2">
-                                    <input type="range" min="10" max="100" value="${Number(s.score) || 75}" class="flex-1 accent-teal-400" oninput="updateSkill(${i}, 'score', Number(this.value)); this.nextElementSibling.textContent = this.value + '%'">
-                                    <span class="text-xs font-semibold text-teal-300 w-9 text-right">${Number(s.score) || 75}%</span>
-                                </div>
-                                <button type="button" onclick="deleteSkill(${i})" class="sm:col-span-1 text-xs text-red-400 hover:text-red-300 cursor-pointer">✕</button>
+                            <div class="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-white/5 border border-white/10">
+                                <input type="text" class="${inputCls} col-span-5" placeholder="Skill" value="${escapeHtml(s.name)}" oninput="updateSkillField(${i}, 'name', this.value)">
+                                <input type="text" class="${inputCls} col-span-4" placeholder="Category" value="${escapeHtml(s.category)}" oninput="updateSkillField(${i}, 'category', this.value)">
+                                <input type="number" min="0" max="100" class="${inputCls} col-span-2" value="${s.score}" oninput="updateSkillField(${i}, 'score', Number(this.value))">
+                                <button type="button" onclick="removeArrayItem('skills', ${i})" class="col-span-1 text-red-300 hover:text-red-200 text-sm cursor-pointer">✕</button>
                             </div>
                         `).join('')}
                     </div>
+                    <button type="button" onclick="addSkillItem()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-teal-400/20 text-teal-200 border border-teal-400/30 hover:bg-teal-400/30 cursor-pointer">
+                        + Add Skill
+                    </button>
                 `;
-                return;
-            }
-
-            if (currentEditorTab === 'achievements') {
+            } else if (currentEditorTab === 'achievements') {
                 body.innerHTML = `
-                    <div class="flex justify-between items-center">
-                        <p class="text-xs text-slate-400">Highlight awards and key recognitions.</p>
-                        <button type="button" onclick="addAchievement()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 cursor-pointer">+ Add Award</button>
-                    </div>
-                    ${portfolioData.achievements.map((a, i) => `
-                        <div class="p-3.5 rounded-xl bg-white/5 border border-white/10 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-                            <input type="text" class="${inputCls} sm:col-span-2 text-center" placeholder="🏆" value="${escapeHtml(a.icon || '🏆')}" oninput="updateAchievement(${i}, 'icon', this.value)">
-                            <input type="text" class="${inputCls} sm:col-span-4" placeholder="Award Title" value="${escapeHtml(a.title)}" oninput="updateAchievement(${i}, 'title', this.value)">
-                            <input type="text" class="${inputCls} sm:col-span-3" placeholder="Organization" value="${escapeHtml(a.organization)}" oninput="updateAchievement(${i}, 'organization', this.value)">
-                            <input type="text" class="${inputCls} sm:col-span-2" placeholder="Period" value="${escapeHtml(a.period)}" oninput="updateAchievement(${i}, 'period', this.value)">
-                            <button type="button" onclick="deleteAchievement(${i})" class="sm:col-span-1 text-xs text-red-400 hover:text-red-300 cursor-pointer">✕</button>
-                        </div>
-                    `).join('')}
-                `;
-                return;
-            }
-
-            if (currentEditorTab === 'certifications') {
-                body.innerHTML = `
-                    <div class="flex justify-between items-center">
-                        <p class="text-xs text-slate-400">Add or edit your certifications.</p>
-                        <button type="button" onclick="addCertification()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 cursor-pointer">+ Add Certification</button>
-                    </div>
                     <div class="space-y-2.5">
-                        ${portfolioData.certifications.map((c, i) => `
-                            <div class="flex items-center gap-2">
-                                <input type="text" class="${inputCls}" value="${escapeHtml(c)}" oninput="updateCertification(${i}, this.value)">
-                                <button type="button" onclick="deleteCertification(${i})" class="px-3 py-2 rounded-lg bg-red-500/15 text-red-300 hover:bg-red-500/25 text-xs cursor-pointer">✕</button>
+                        ${portfolioData.achievements.map((a, i) => `
+                            <div class="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-white/5 border border-white/10">
+                                <input type="text" class="${inputCls} col-span-2" value="${escapeHtml(a.icon)}" oninput="updateAchField(${i}, 'icon', this.value)">
+                                <input type="text" class="${inputCls} col-span-4" placeholder="Title" value="${escapeHtml(a.title)}" oninput="updateAchField(${i}, 'title', this.value)">
+                                <input type="text" class="${inputCls} col-span-3" placeholder="Org" value="${escapeHtml(a.organization)}" oninput="updateAchField(${i}, 'organization', this.value)">
+                                <input type="text" class="${inputCls} col-span-2" placeholder="Period" value="${escapeHtml(a.period)}" oninput="updateAchField(${i}, 'period', this.value)">
+                                <button type="button" onclick="removeArrayItem('achievements', ${i})" class="col-span-1 text-red-300 hover:text-red-200 text-sm cursor-pointer">✕</button>
                             </div>
                         `).join('')}
                     </div>
+                    <button type="button" onclick="addAchievementItem()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-teal-400/20 text-teal-200 border border-teal-400/30 hover:bg-teal-400/30 cursor-pointer">
+                        + Add Achievement
+                    </button>
                 `;
-                return;
-            }
-
-            if (currentEditorTab === 'education') {
+            } else if (currentEditorTab === 'certifications') {
                 body.innerHTML = `
-                    <div class="flex justify-between items-center">
-                        <p class="text-xs text-slate-400">Degrees and academic credentials.</p>
-                        <button type="button" onclick="addEducation()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-400 text-slate-950 hover:bg-teal-300 cursor-pointer">+ Add Education</button>
+                    <div class="space-y-2">
+                        ${portfolioData.certifications.map((c, i) => `
+                            <div class="flex gap-2 items-center">
+                                <input type="text" class="${inputCls}" value="${escapeHtml(c)}" oninput="updateCertField(${i}, this.value)">
+                                <button type="button" onclick="removeArrayItem('certifications', ${i})" class="px-2.5 py-2 rounded-xl bg-red-500/15 text-red-300 text-xs cursor-pointer">✕</button>
+                            </div>
+                        `).join('')}
                     </div>
-                    ${portfolioData.education.map((e, i) => `
-                        <div class="p-3.5 rounded-xl bg-white/5 border border-white/10 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-                            <input type="text" class="${inputCls} sm:col-span-4" placeholder="Degree" value="${escapeHtml(e.degree)}" oninput="updateEducation(${i}, 'degree', this.value)">
-                            <input type="text" class="${inputCls} sm:col-span-4" placeholder="Institution" value="${escapeHtml(e.institution)}" oninput="updateEducation(${i}, 'institution', this.value)">
-                            <input type="text" class="${inputCls} sm:col-span-3" placeholder="Period" value="${escapeHtml(e.period)}" oninput="updateEducation(${i}, 'period', this.value)">
-                            <button type="button" onclick="deleteEducation(${i})" class="sm:col-span-1 text-xs text-red-400 hover:text-red-300 cursor-pointer">✕</button>
-                        </div>
-                    `).join('')}
+                    <button type="button" onclick="addCertificationItem()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-teal-400/20 text-teal-200 border border-teal-400/30 hover:bg-teal-400/30 cursor-pointer">
+                        + Add Certification
+                    </button>
+                `;
+            } else if (currentEditorTab === 'education') {
+                body.innerHTML = `
+                    <div class="space-y-2.5">
+                        ${portfolioData.education.map((e, i) => `
+                            <div class="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-white/5 border border-white/10">
+                                <input type="text" class="${inputCls} col-span-4" placeholder="Degree" value="${escapeHtml(e.degree)}" oninput="updateEduField(${i}, 'degree', this.value)">
+                                <input type="text" class="${inputCls} col-span-4" placeholder="Institution" value="${escapeHtml(e.institution)}" oninput="updateEduField(${i}, 'institution', this.value)">
+                                <input type="text" class="${inputCls} col-span-3" placeholder="Period" value="${escapeHtml(e.period)}" oninput="updateEduField(${i}, 'period', this.value)">
+                                <button type="button" onclick="removeArrayItem('education', ${i})" class="col-span-1 text-red-300 hover:text-red-200 text-sm cursor-pointer">✕</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                    <button type="button" onclick="addEducationItem()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-teal-400/20 text-teal-200 border border-teal-400/30 hover:bg-teal-400/30 cursor-pointer">
+                        + Add Education
+                    </button>
                 `;
             }
         }
 
-        // Field Mutators (Admin Mode)
-        function updateProfileField(key, val) { portfolioData.profile[key] = val; renderCard(); }
-        function addExperience() { portfolioData.experience.unshift({ role: "New Role", company: "Company", period: "2025 - PRESENT", responsibilities: ["Key achievement"] }); renderCard(); renderEditorTab(); }
-        function updateExperience(i, key, val) { portfolioData.experience[i][key] = val; renderCard(); }
-        function updateExperienceBullets(i, val) { portfolioData.experience[i].responsibilities = val.split('\n').map(s => s.trim()).filter(Boolean); }
-        function deleteExperience(i) { portfolioData.experience.splice(i, 1); renderCard(); renderEditorTab(); }
-
-        function addSkill() { portfolioData.skills.push({ name: "New Skill", score: 80, category: "Salesforce Technologies" }); renderCard(); renderEditorTab(); }
-        function updateSkill(i, key, val) { portfolioData.skills[i][key] = val; renderCard(); }
-        function deleteSkill(i) { portfolioData.skills.splice(i, 1); renderCard(); renderEditorTab(); }
-
-        function addAchievement() { portfolioData.achievements.push({ title: "New Award", organization: "Organization", period: "2025", icon: "🏆" }); renderCard(); renderEditorTab(); }
-        function updateAchievement(i, key, val) { portfolioData.achievements[i][key] = val; renderCard(); }
-        function deleteAchievement(i) { portfolioData.achievements.splice(i, 1); renderCard(); renderEditorTab(); }
-
-        function addCertification() { portfolioData.certifications.push("New Certification"); renderCard(); renderEditorTab(); }
-        function updateCertification(i, val) { portfolioData.certifications[i] = val; renderCard(); }
-        function deleteCertification(i) { portfolioData.certifications.splice(i, 1); renderCard(); renderEditorTab(); }
-
-        function addEducation() { portfolioData.education.push({ degree: "Degree", institution: "University", period: "2020 - 2024" }); renderEditorTab(); }
-        function updateEducation(i, key, val) { portfolioData.education[i][key] = val; }
-        function deleteEducation(i) { portfolioData.education.splice(i, 1); renderEditorTab(); }
+        function updateProfileField(field, value) { portfolioData.profile[field] = value; renderCard(); }
+        function updateExpField(i, field, value) { portfolioData.experience[i][field] = value; renderCard(); }
+        function updateExpBullets(i, text) { portfolioData.experience[i].responsibilities = text.split('\n').map(s => s.trim()).filter(Boolean); }
+        function updateSkillField(i, field, value) { portfolioData.skills[i][field] = value; renderCard(); }
+        function updateAchField(i, field, value) { portfolioData.achievements[i][field] = value; renderCard(); }
+        function updateCertField(i, value) { portfolioData.certifications[i] = value; renderCard(); }
+        function updateEduField(i, field, value) { portfolioData.education[i][field] = value; }
+        function removeArrayItem(key, i) { portfolioData[key].splice(i, 1); renderCard(); renderEditorTab(); }
+        function addExperienceItem() { portfolioData.experience.unshift({ role: 'New Role', company: 'Company', period: '2025 - PRESENT', responsibilities: ['Key achievement...'] }); renderCard(); renderEditorTab(); }
+        function addSkillItem() { portfolioData.skills.push({ name: 'New Skill', score: 80, category: 'Salesforce Technologies' }); renderCard(); renderEditorTab(); }
+        function addAchievementItem() { portfolioData.achievements.push({ icon: '🏆', title: 'New Award', organization: 'Organization', period: '2025' }); renderCard(); renderEditorTab(); }
+        function addCertificationItem() { portfolioData.certifications.push('New Certification'); renderCard(); renderEditorTab(); }
+        function addEducationItem() { portfolioData.education.push({ degree: 'Degree', institution: 'University', period: '2020 - 2024' }); renderEditorTab(); }
 
         function openResetConfirm() { document.getElementById('resetConfirmModal').classList.remove('hidden'); }
         function closeResetConfirm() { document.getElementById('resetConfirmModal').classList.add('hidden'); }
@@ -2303,25 +2256,21 @@
             renderCard();
             renderEditorTab();
             closeResetConfirm();
-            showToast('Reset to default values.');
+            showToast('Restored default portfolio data.');
         }
 
-        /* =========================================================
-           Admin Excel Export / Test Import
-           ========================================================= */
         function exportToExcel() {
             try {
                 if (typeof XLSX === 'undefined') {
-                    showToast('Excel library is still loading. Please try again.');
+                    showToast('Excel library not loaded yet.');
                     return;
                 }
                 const wb = XLSX.utils.book_new();
 
-                const safeAvatar = portfolioData.profile.avatarUrl && !portfolioData.profile.avatarUrl.startsWith('data:')
-                    ? portfolioData.profile.avatarUrl
-                    : REPO_PHOTO_PATH;
-                const profileRows = Object.entries({ ...portfolioData.profile, avatarUrl: safeAvatar })
-                    .map(([Field, Value]) => ({ Field, Value }));
+                const profileRows = Object.entries(portfolioData.profile).map(([Field, Value]) => ({
+                    Field,
+                    Value: Field === 'avatarUrl' && String(Value).startsWith('data:') ? REPO_PHOTO_PATH : Value
+                }));
                 XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(profileRows), 'Profile');
 
                 const expRows = portfolioData.experience.map(e => ({
@@ -2358,15 +2307,15 @@
                 XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(eduRows), 'Education');
 
                 XLSX.writeFile(wb, 'portfolio.xlsx');
-                showToast('Downloaded portfolio.xlsx — upload it to your GitHub repo!');
+                showToast('Downloaded portfolio.xlsx!');
             } catch (err) {
                 console.error(err);
-                showToast('Error exporting Excel file.');
+                showToast('Could not export Excel file.');
             }
         }
 
         function importFromExcel(event) {
-            const file = event.target.files && event.target.files[0];
+            const file = event.target.files?.[0];
             if (!file) return;
             const reader = new FileReader();
             reader.onload = function(e) {
@@ -2376,11 +2325,11 @@
                         if (!document.getElementById('editorModal').classList.contains('hidden')) {
                             renderEditorTab();
                         }
-                        showToast('Excel preview loaded!');
+                        showToast('Excel data imported successfully!');
                     }
                 } catch (err) {
                     console.error(err);
-                    showToast('Could not parse Excel file.');
+                    showToast('Failed to read Excel file.');
                 }
             };
             reader.readAsArrayBuffer(file);
@@ -2388,8 +2337,48 @@
         }
 
         /* =========================================================
-           Ambient Particles, Mouse Trail & Keyboard Navigation
+           Card Flip, 3D Parallax Tilt, Particles & Mouse Trail
            ========================================================= */
+        function flipCard() {
+            const cardContainer = document.getElementById('cardContainer');
+            if (!isCardFlipped) {
+                cardContainer.classList.add('flipped');
+                isCardFlipped = true;
+            }
+        }
+
+        function initialize3DCardTilt() {
+            const card = document.getElementById('cardContainer');
+            const bg3d = document.getElementById('scene3dBg');
+            if (!card) return;
+
+            card.addEventListener('mousemove', (e) => {
+                if (!isCardFlipped) return;
+                const rect = card.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                const rx = ((y - rect.height / 2) / (rect.height / 2)) * -7;
+                const ry = ((x - rect.width / 2) / (rect.width / 2)) * 7;
+
+                card.style.transform = `perspective(1600px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+                card.style.setProperty('--glare-x', `${(x / rect.width) * 100}%`);
+                card.style.setProperty('--glare-y', `${(y / rect.height) * 100}%`);
+                card.style.setProperty('--glare-opacity', '0.75');
+            });
+
+            card.addEventListener('mouseleave', () => {
+                card.style.transform = 'perspective(1600px) rotateX(0deg) rotateY(0deg)';
+                card.style.setProperty('--glare-opacity', '0');
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if (!bg3d) return;
+                const dx = (e.clientX / window.innerWidth - 0.5) * -18;
+                const dy = (e.clientY / window.innerHeight - 0.5) * -18;
+                bg3d.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+            });
+        }
+
         function initializeParticles() {
             const container = document.getElementById('particlesContainer');
             if (!container) return;
@@ -2399,7 +2388,7 @@
                 p.style.left = `${Math.random() * 100}%`;
                 p.style.top = `${Math.random() * 100}%`;
                 p.style.animationDelay = `${Math.random() * 8}s`;
-                p.style.animationDuration = `${(Math.random() * 6 + 5).toFixed(1)}s`;
+                p.style.animationDuration = `${4 + Math.random() * 6}s`;
                 container.appendChild(p);
             }
         }
@@ -2423,41 +2412,59 @@
 
             function animate() {
                 ctx.clearRect(0, 0, canvas.width, canvas.height);
-                mouseTrail.forEach(pt => {
-                    if (pt.life > 0) {
-                        ctx.globalAlpha = pt.life * 0.28;
-                        ctx.fillStyle = '#32b8c6';
-                        ctx.beginPath();
-                        ctx.arc(pt.x, pt.y, 3 * pt.life, 0, Math.PI * 2);
-                        ctx.fill();
-                        pt.life -= 0.055;
-                    }
-                });
-                mouseTrail = mouseTrail.filter(pt => pt.life > 0);
+                for (let i = mouseTrail.length - 1; i >= 0; i--) {
+                    const pt = mouseTrail[i];
+                    ctx.globalAlpha = pt.life * 0.25;
+                    ctx.fillStyle = '#32b8c6';
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, 3 * pt.life, 0, Math.PI * 2);
+                    ctx.fill();
+                    pt.life -= 0.05;
+                    if (pt.life <= 0) mouseTrail.splice(i, 1);
+                }
                 requestAnimationFrame(animate);
             }
             animate();
         }
 
-        function initializeKeyboardNavigation() {
+        /* =========================================================
+           Bootstrap
+           ========================================================= */
+        window.addEventListener('DOMContentLoaded', async () => {
+            if (isAdminMode) {
+                toggleAdminMode(true);
+            }
+
+            renderCard();
+            initializeParticles();
+            initializeMouseTrail();
+            initialize3DCardTilt();
+
+            await loadExcelFromRepo();
+
+            // Auto-flip card after short delay
+            setTimeout(() => {
+                if (!isCardFlipped) flipCard();
+            }, 900);
+
+            // Keyboard shortcuts (Escape to close modals, Alt+Shift+E for Admin Mode)
             document.addEventListener('keydown', (e) => {
-                if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'e') {
-                    e.preventDefault();
-                    toggleAdminMode();
-                    return;
-                }
                 if (e.key === 'Escape') {
-                    closeResetConfirm();
                     closeInterviewModal();
                     closeDetailModal();
                     closeEditorModal();
+                    closeResetConfirm();
+                }
+                if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'e') {
+                    e.preventDefault();
+                    toggleAdminMode();
                 }
             });
 
+            // Close modals on backdrop click
             ['detailModal', 'interviewModal', 'editorModal', 'resetConfirmModal'].forEach(id => {
                 const el = document.getElementById(id);
-                if (!el) return;
-                el.addEventListener('click', (e) => {
+                el?.addEventListener('click', (e) => {
                     if (e.target === el) {
                         if (id === 'detailModal') closeDetailModal();
                         if (id === 'interviewModal') closeInterviewModal();
@@ -2466,29 +2473,7 @@
                     }
                 });
             });
-        }
-
-        /* =========================================================
-           Bootstrap on Window Load
-           ========================================================= */
-        window.onload = function() {
-            // Only show edit/export controls if ?admin=true is in the URL
-            if (isAdminMode) {
-                document.getElementById('adminToolbar')?.classList.remove('hidden');
-                document.getElementById('editSectionBtn')?.classList.remove('hidden');
-            }
-
-            renderCard();
-            loadPortfolioFromRepoExcel();
-            initializeParticles();
-            initializeMouseTrail();
-            initialize3DCardTilt();
-            initializeKeyboardNavigation();
-
-            setTimeout(() => {
-                if (!isCardFlipped) flipCard();
-            }, 900);
-        };
+        });
     </script>
 </body>
 </html>
