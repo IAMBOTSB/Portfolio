@@ -844,7 +844,7 @@
                             >
                                 <span class="tile-hint">↗</span>
                                 <div id="cardAvatarBox" class="w-full flex-1 flex items-center justify-center overflow-hidden rounded-lg mb-2">
-                                    <!-- Dynamic Photo (./photo.jpg) or SVG Avatar Fallback -->
+                                    <!-- Dynamic Photo (./prophoto.jpg) or SVG Avatar Fallback -->
                                 </div>
                                 <div class="bg-[#222325] text-[#f7efe0] rounded-lg px-2.5 py-2">
                                     <div id="cardName" class="font-card-heading text-sm font-bold leading-tight truncate">
@@ -1443,10 +1443,11 @@
                 : profile.title;
 
             const avatarBox = document.getElementById('cardAvatarBox');
-            if (profile.avatarUrl) {
+            const avatarSrc = profile.avatarUrl || REPO_PHOTO_PATH;
+            if (avatarSrc) {
                 avatarBox.innerHTML = `
                     <img
-                        src="${escapeHtml(profile.avatarUrl)}"
+                        src="${escapeHtml(avatarSrc)}"
                         alt="${escapeHtml(profile.name)}"
                         class="w-full h-[185px] object-cover rounded-lg border-2 border-[#222325]"
                         onerror="this.parentElement.innerHTML = getIllustratedAvatarSvg()"
@@ -1533,37 +1534,8 @@
                     return `
                     <div class="flex flex-col flex-1 relative z-20">
                         <div>
-                            <div class="flex items-center justify-between gap-2 mb-2.5">
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-400/15 text-teal-300 border border-teal-400/30">
-                                    Role #${idx + 1}
-                                </span>
-                                <span class="text-[10px] font-semibold text-amber-300 truncate">${escapeHtml(exp.period)}</span>
-                            </div>
-                            <h3 class="text-lg font-bold text-white leading-snug line-clamp-2">${escapeHtml(exp.role)}</h3>
-                            <p class="text-xs sm:text-sm font-medium text-teal-300 mt-1 truncate">${escapeHtml(exp.company)}</p>
-                        </div>
-
-                        <div class="card-compact-footer">
-                            <span class="text-[11px] text-slate-400">${count} highlights</span>
-                            <span class="card-compact-pill">Hover</span>
-                        </div>
-
-                        <div class="card-reveal-content flex flex-col flex-1 justify-between">
-                            <ul class="slide-scroll-area space-y-2 text-xs sm:text-sm text-slate-300 pr-1">
-                                ${(exp.responsibilities || []).map(r => `
-                                    <li class="flex items-start gap-2">
-                                        <span class="text-amber-300 mt-0.5">▸</span>
-                                        <span>${escapeHtml(r)}</span>
-                                    </li>
-                                `).join('')}
-                            </ul>
-                            <button
-                                type="button"
-                                onclick="openInterviewModal('${escapeHtml(exp.role)}', '${escapeHtml(exp.period)}')"
-                                class="mt-4 w-full py-2 px-3 rounded-xl text-xs font-semibold bg-white/10 text-amber-200 border border-amber-300/30 hover:bg-amber-300 hover:text-slate-950 transition cursor-pointer"
-                            >
-                                ✨ Generate Interview Questions
-                            </button>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">Photo Path in Repo (e.g. ./prophoto.jpg)</label>
+                            <input type="text" class="${inputCls}" placeholder="./prophoto.jpg" value="${p.avatarUrl && !p.avatarUrl.startsWith('data:') ? escapeHtml(p.avatarUrl) : './prophoto.jpg'}" oninput="updateProfileField('avatarUrl', this.value)">
                         </div>
                     </div>
                 `;
@@ -2184,8 +2156,8 @@
                             <input type="text" class="${inputCls}" value="${escapeHtml(p.phone)}" oninput="updateProfileField('phone', this.value)">
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-slate-300 mb-1">Photo Path in Repo (e.g. ./prophoto.jpg)</label>
-                            <input type="text" class="${inputCls}" placeholder="./prophoto.jpg" value="${p.avatarUrl && !p.avatarUrl.startsWith('data:') ? escapeHtml(p.avatarUrl) : './prophoto.jpg'}" oninput="updateProfileField('avatarUrl', this.value)">
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">Photo Path in Repo (e.g. ./photo.jpg)</label>
+                            <input type="text" class="${inputCls}" placeholder="./photo.jpg" value="${p.avatarUrl && !p.avatarUrl.startsWith('data:') ? escapeHtml(p.avatarUrl) : './photo.jpg'}" oninput="updateProfileField('avatarUrl', this.value)">
                         </div>
                     </div>
                     <div>
